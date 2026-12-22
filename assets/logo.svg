@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="PilotDive">
+  <defs>
+    <linearGradient id="glow" x1="60" y1="60" x2="452" y2="452" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6EE7FF"/><stop offset=".5" stop-color="#8B7BFF"/><stop offset="1" stop-color="#FF7AC6"/>
+    </linearGradient>
+    <linearGradient id="deep" x1="0" y1="24" x2="0" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#23264A"/><stop offset="1" stop-color="#0B0D1C"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="170" y1="130" x2="350" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D9DCFF"/>
+    </linearGradient>
+  </defs>
+  <circle cx="256" cy="256" r="232" fill="url(#deep)"/>
+  <circle cx="256" cy="256" r="206" fill="none" stroke="url(#glow)" stroke-width="40" opacity=".16"/>
+  <circle cx="256" cy="256" r="216" fill="none" stroke="url(#glow)" stroke-width="22" opacity=".3"/>
+  <circle cx="256" cy="256" r="228" fill="none" stroke="url(#glow)" stroke-width="10"/>
+  <path d="M152 148 L352 216 L268 252 L232 336 Z" fill="url(#wing)" stroke="url(#wing)" stroke-width="18" stroke-linejoin="round"/>
+  <path d="M152 148 L268 252 L232 336 Z" fill="#8B7BFF" opacity=".35"/>
+  <g fill="url(#glow)">
+    <rect x="150" y="372" width="18" height="24" rx="9"/><rect x="182" y="356" width="18" height="56" rx="9"/><rect x="214" y="370" width="18" height="28" rx="9"/><rect x="246" y="344" width="18" height="80" rx="9"/><rect x="278" y="362" width="18" height="44" rx="9"/><rect x="310" y="350" width="18" height="68" rx="9"/><rect x="342" y="372" width="18" height="24" rx="9"/>
+  </g>
+</svg>
