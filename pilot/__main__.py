@@ -43,6 +43,7 @@ def main():
     p.add_argument("--steps", type=int, default=40)
     p.add_argument("--auto", action="store_true", default=os.environ.get("PILOT_AUTO") == "1", help="don't ask before sending, paying or deleting")
     p.add_argument("--console", action="store_true", help="type tasks in the terminal instead of the floating bar")
+    p.add_argument("--prepare", action="store_true", help="download the speech models and exit")
     p.add_argument("--whisper", help="speech model: small, medium, large-v3-turbo, large-v3; picked for your hardware by default")
     p.add_argument("--language", default=os.environ.get("PILOT_LANGUAGE", "en"), help="speech language: en, km or auto")
     args = p.parse_args()
@@ -52,6 +53,10 @@ def main():
         sys.stdout = sys.stderr = open(LOG, "a", encoding="utf-8", buffering=1)
         faulthandler.enable(sys.stderr, all_threads=False)
         print(f"--- started {time.ctime()}")
+    if args.prepare:
+        from .prepare import run
+
+        return run()
     connect = lambda: providers.make(args.provider, args.model, args.effort, args.base_url)
 
     if args.task:

@@ -10,7 +10,7 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-8B7BFF">
   <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-6EA8FF">
-  <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-6EE7FF">
+  <img alt="Python 3.12" src="https://img.shields.io/badge/python-3.12-6EE7FF">
   <img alt="Status: early" src="https://img.shields.io/badge/status-early-FF7AC6">
 </p>
 
@@ -29,23 +29,32 @@
 
 ## Quick start
 
-You need Windows 10 or 11, [Python 3.11 or newer](https://www.python.org/downloads/) and a microphone. An NVIDIA graphics card makes speech recognition faster and more accurate, but it is optional.
+1. Download [**PilotDive-Setup.exe**](https://github.com/heyiamrado/PilotDive/releases/latest/download/PilotDive-Setup.exe) and open it.
+2. Choose your AI and paste your key.
+3. Wait for the downloads, then say "Pilot".
+
+You need Windows 10 or 11 (64-bit), a microphone and about 6 GB of free space. You don't need Python or administrator rights. An NVIDIA graphics card makes speech recognition faster and more accurate, but it is optional.
+
+The setup is not signed yet, so Windows may show "Windows protected your PC". Compare the file with the SHA-256 on the [release page](https://github.com/heyiamrado/PilotDive/releases/latest) before you choose **More info**, then **Run anyway**. To remove PilotDive, use Windows Settings > Apps.
+
+<details>
+<summary><b>Install from the source code</b></summary>
+
+You need [Python 3.12](https://www.python.org/downloads/).
 
 ```powershell
 git clone https://github.com/heyiamrado/PilotDive.git
 cd PilotDive
-python -m venv .venv
+py -3.12 -m venv .venv
 .venv\Scripts\activate
-pip install -e .
-```
-
-Choose a model (next section), then start the bar:
-
-```powershell
+pip install -e ".[gpu]"
+pilot --prepare
 pilot
 ```
 
-The first start downloads the speech models, so it takes longer.
+Without an NVIDIA graphics card, use `pip install -e .` instead. To build the setup file, install Inno Setup with `winget install JRSoftware.InnoSetup.7`, then run `installer\build.ps1`.
+
+</details>
 
 ## Choose your AI
 

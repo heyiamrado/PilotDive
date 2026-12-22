@@ -5,7 +5,7 @@ description = "Open-source voice and text control for your Windows PC, with the 
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "pilot/fonts/OFL.txt"]
-requires-python = ">=3.11"
+requires-python = ">=3.12,<3.13"
 dependencies = [
   "anthropic>=2.23",
   "httpx2",
@@ -19,7 +19,7 @@ dependencies = [
   "faster-whisper>=1.1",
   "sounddevice>=0.5",
   "numpy>=1.26",
-  "PySide6>=6.7",
+  "PySide6-Essentials>=6.7",
   "vosk>=0.3.45",
   "imageio-ffmpeg",
   "openwakeword",
@@ -28,8 +28,10 @@ dependencies = [
   "openpyxl",
   "python-docx",
   "pypdf",
-  "nvidia-cublas-cu12; platform_system == 'Windows'",
 ]
+
+[project.optional-dependencies]
+gpu = ["nvidia-cublas-cu12"]
 
 [project.scripts]
 pilot = "pilot.__main__:main"
@@ -42,3 +44,6 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools]
 packages = ["pilot", "pilot.providers"]
 package-data = { pilot = ["fonts/*", "others.npz"] }
+
+[tool.uv]
+environments = ["sys_platform == 'win32' and platform_machine == 'AMD64'"]

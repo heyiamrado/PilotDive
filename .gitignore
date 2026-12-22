@@ -24,6 +24,7 @@ venv/
 !pilot/others.npz
 
 lab/
+installer/uv.exe
 .idea/
 .vscode/
 .DS_Store

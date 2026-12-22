@@ -1,7 +1,7 @@
 from pathlib import Path
 
 import numpy as np
-from openwakeword.utils import AudioFeatures
+from openwakeword.utils import AudioFeatures, download_models
 
 from .mic import RATE
 
@@ -15,6 +15,10 @@ LEVEL = 0.97
 STRICT = 0.985
 WARM = 8
 rng = np.random.default_rng(7)
+
+
+def fetch():
+    download_models(["features only"])
 
 
 def ints(x: np.ndarray) -> np.ndarray:
@@ -52,6 +56,7 @@ def placed(word: np.ndarray) -> tuple[np.ndarray, float]:
 
 class Trainer:
     def __init__(self):
+        fetch()
         self.audio = AudioFeatures(inference_framework="onnx")
 
     def positives(self, takes: list[np.ndarray]) -> np.ndarray:
