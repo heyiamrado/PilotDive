@@ -1,4 +1,3 @@
-import ctypes
 import math
 import time
 
@@ -9,22 +8,21 @@ from PySide6.QtWidgets import QWidget
 SIZE = 130
 FOLLOW = 0.5
 FADE = 0.09
-EXCLUDE_FROM_CAPTURE = 0x11
 
 
 class Glow(QWidget):
-    def __init__(self, working):
+    def __init__(self, working, stage):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool | Qt.WindowDoesNotAcceptFocus | Qt.WindowTransparentForInput | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.resize(SIZE, SIZE)
-        self.working = working
+        self.working, self.stage = working, stage
         self.light = 0.0
         self.spot = QPointF()
         QTimer(self, timeout=self.tick, interval=16, timerType=Qt.PreciseTimer).start()
 
     def showEvent(self, event):
-        ctypes.windll.user32.SetWindowDisplayAffinity(int(self.winId()), EXCLUDE_FROM_CAPTURE)
+        self.stage.mark(self)
 
     def tick(self):
         goal = 1.0 if self.working() else 0.0

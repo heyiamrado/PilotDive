@@ -7,7 +7,7 @@ import queue
 import sys
 import threading
 
-from . import agent, providers
+from . import account, agent, providers
 from .memory import Memory
 from .routines import Routines
 from .skills import Skills
@@ -45,7 +45,7 @@ def console(provider, steps: int, auto: bool):
 def main():
     p = argparse.ArgumentParser(prog="pilot", description="Control your Windows desktop by voice or text, with the AI model you choose.")
     p.add_argument("task", nargs="?", help="run one task and exit; leave out for the floating bar")
-    p.add_argument("--provider", choices=["claude", "openai", "open"], default=os.environ.get("PILOT_PROVIDER", "claude"), help="open: any server with an OpenAI-compatible API")
+    p.add_argument("--provider", choices=["claude", "openai", "open"], help="overrides the saved choice; open: any server with an OpenAI-compatible API")
     p.add_argument("--base-url", help="address of the OpenAI-compatible API, e.g. http://localhost:11434/v1")
     p.add_argument("--model")
     p.add_argument("--effort", choices=["low", "medium", "high"])
@@ -66,7 +66,13 @@ def main():
         from .prepare import run
 
         return run()
-    connect = lambda: providers.make(args.provider, args.model, args.effort, args.base_url)
+
+    def connect(new: account.Choice | None = None):
+        c = new or account.choice(args.provider)
+        if new:
+            return providers.make(c.provider, c.model, args.effort, c.url, c.key)
+        return providers.make(c.provider, args.model or c.model, args.effort, args.base_url or c.url, c.key)
+
 
     if args.task:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)

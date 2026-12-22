@@ -21,7 +21,8 @@ def price(model: str, usage) -> float:
     hour = made.ephemeral_1h_input_tokens if made else 0
     short = (usage.cache_creation_input_tokens or 0) - hour
     counts = (usage.input_tokens, short, hour, usage.cache_read_input_tokens or 0, usage.output_tokens)
-    return sum(n * rate for n, rate in zip(counts, rates)) / 1e6
+    long = 5 if "haiku-5-5" in model and sum(counts[:-1]) > 100_000 else 1
+    return long * sum(n * rate for n, rate in zip(counts, rates)) / 1e6
 
 
 def today() -> str:
@@ -63,7 +64,6 @@ class Spend:
     def extend(self):
         settings.save(raised={today(): self.spent + limit()})
 
-    def summary(self) -> str:
-        month = time.strftime("%Y-%m")
-        total = sum(cost for day, cost in self.days.items() if day.startswith(month))
-        return f"Cost: ${self.spent:.2f} today · ${total:.2f} this month"
+    @property
+    def month(self) -> float:
+        return sum(cost for day, cost in self.days.items() if day.startswith(time.strftime("%Y-%m")))

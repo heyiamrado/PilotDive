@@ -20,7 +20,7 @@ pilot --console
 pilot --provider openai "open settings and turn on dark mode"
 ```
 
-Options: `--model haiku|sonnet` for Claude (default from `PILOT_MODEL`, else haiku), any model name for the other providers, `--effort low|medium|high` (Claude defaults to `low`), `--steps` (default 40).
+Options: `--model haiku|sonnet|opus` for Claude (default from `PILOT_MODEL`, else haiku), any model name for the other providers, `--effort low|medium|high` (Claude defaults to `low`), `--steps` (default 40).
 
 ## Safety
 
@@ -44,6 +44,12 @@ Options: `--model haiku|sonnet` for Claude (default from `PILOT_MODEL`, else hai
 | `pilot/agent.py` | The loop, with per-step timing and mid-task corrections |
 | `pilot/voice.py` | Microphone, end-of-speech detection, Whisper |
 | `pilot/overlay.py` | The floating glass bar |
+| `pilot/menu.py` | The settings menu |
+| `pilot/account.py` | The chosen AI, its key and the connection test |
+| `pilot/connect.py` | The AI model window |
+| `pilot/updates.py` | The daily check for a new version |
+| `pilot/stage.py` | Hides the bar from captures, or shows it in recordings |
+| `tools/demo.py` | Draws the demo video |
 | `pilot/providers/` | One adapter each for Claude, OpenAI and OpenAI-compatible APIs |
 
 To add another model provider, write a class like the one in `pilot/providers/open.py` and register it in `make`.
@@ -54,7 +60,7 @@ Pilot can run PowerShell commands (`command` tool) for speed: opening apps and s
 
 ## Settings and history
 
-The gear on the bar picks the microphone and the mic shortcut (or records your own), shows recent requests and clears the history. Settings are in `~/.pilot.json`; add names Pilot should spell correctly to its `words` list. Requests and results are kept in `~/.pilot-history.json` (last 100), so Pilot remembers them after a restart. Clearing the history deletes that file and empties `pilot.log`.
+The gear on the bar opens the settings: **Voice** (microphone, your voice, talk shortcut), **Memory** (routines, learned skills, what Pilot knows), **History**, and today's cost with the daily limit, and **AI model** (Claude, OpenAI or a custom service, with its key). The bar is hidden from screenshots and screen recordings, so the AI doesn't see it. **Show in recordings** makes it visible until Pilot closes; the glass then shows your wallpaper, and the window with your API key stays hidden. When a new version is on GitHub, Pilot says so once and the menu shows **Get PilotDive …**, which opens the download page (`updates.py`; `"updates": false` turns the daily check off). Settings are in `~/.pilot.json`; add names Pilot should spell correctly to its `words` list. Requests and results are kept in `~/.pilot-history.json` (last 100), so Pilot remembers them after a restart. Clearing the history deletes that file and empties `pilot.log`.
 
 Speech uses `large-v3` on an NVIDIA GPU, helped by the `words` list and the names on screen, and falls back to `small` on the CPU. `--whisper` picks another model.
 
@@ -85,7 +91,7 @@ The settings menu lists them with Run now and Delete. They are stored in `~/.pil
 
 ## Teach Pilot your voice
 
-Pilot wakes up to "Pilot" and "Mister". Settings > My voice > Teach "Pilot" or Teach "Mister": say the word 14 times and read three sentences. Only the learned numbers are kept, in `~/.pilot-voice*.npz`; recordings are not saved.
+Pilot wakes up to "Pilot" and "Mister". Settings > Voice > My voice > Teach "Pilot" or Teach "Mister": say the word 14 times and read three sentences. Only the learned numbers are kept, in `~/.pilot-voice*.npz`; recordings are not saved.
 
 ## Progress
 
@@ -95,7 +101,7 @@ Downloads in the Downloads folder and running commands show a progress bar in th
 
 Say "Learn the word Toul Kork", or correct a misheard name ("I mean Kampot"), and Pilot hears it better next time. Learned words are also under What I know.
 
-Say "Remember that…" or "Forget that…". Facts are in `~/.pilot-memory.json` and under Settings > What I know. Passwords, codes and keys are refused.
+Say "Remember that…" or "Forget that…". Facts are in `~/.pilot-memory.json` and under Settings > Memory > What I know. Passwords, codes and keys are refused.
 Pilot can't finish while its job is still running or its answer is unsure; it is sent back to check the real result.
 
 ## Cost
@@ -110,4 +116,4 @@ One shortcut does both: press it to start talking, press it again to finish and 
 
 - **Skills** are saved in `.pilot-skills.json` in your user folder. After a hard task that was checked, Pilot asks the AI what it noticed and keeps a short how-to note. Only notes that match a new request are sent with it. Notes with passwords, dangerous commands or anything about skipping questions are refused. A note is dropped after it fails twice in a row.
 - **Checks** run after drawings, hard tasks and tasks of four steps or more. The usual model compares your request with the last result, and with a picture if the task used one. If something is missing, Pilot tries again up to two times, then says what is not done.
-- **The daily limit** is in the settings. When it is reached, Pilot asks before each new amount of the same size, also in AUTO mode. It works with Claude only, because Pilot doesn't know the prices of other services.
+- **The daily limit** is in the settings, under today's cost. When it is reached, Pilot asks before each new amount of the same size, also in AUTO mode. It works with Claude only, because Pilot doesn't know the prices of other services.

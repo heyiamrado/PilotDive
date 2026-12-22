@@ -1,4 +1,4 @@
-#define Version "0.1.1"
+#define Version "0.1.2"
 
 [Setup]
 AppId={{6E1B7C52-3B0E-4C2B-9C0B-7B1D5A2F9E44}
@@ -17,7 +17,6 @@ LicenseFile=..\LICENSE
 SetupIconFile=..\assets\logo.ico
 UninstallDisplayIcon={app}\assets\logo.ico
 WizardStyle=modern
-ChangesEnvironment=yes
 Compression=lzma2
 SolidCompression=yes
 OutputDir=..\dist
@@ -51,85 +50,11 @@ Type: filesandordirs; Name: "{app}"
 
 [Code]
 var
-  Choice: TInputOptionWizardPage;
-  Claude, Other: TInputQueryWizardPage;
   Ready: Boolean;
-
-function SetEnvironmentVariable(Name, Value: String): Boolean;
-  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
 function IsReady: Boolean;
 begin
   Result := Ready;
-end;
-
-function Known(Name: String): Boolean;
-var
-  Value: String;
-begin
-  Result := RegQueryStringValue(HKCU, 'Environment', Name, Value) and (Value <> '');
-end;
-
-procedure Keep(Name, Value: String);
-begin
-  Value := Trim(Value);
-  if Value = '' then
-    Exit;
-  RegWriteStringValue(HKCU, 'Environment', Name, Value);
-  SetEnvironmentVariable(Name, Value);
-end;
-
-procedure InitializeWizard;
-begin
-  Choice := CreateInputOptionPage(wpLicense, 'Choose your AI', 'PilotDive needs an AI model to understand you.', 'You can change this later by running this setup again.', True, False);
-  Choice.Add('Claude (recommended)');
-  Choice.Add('Another service or a model on my PC, with an OpenAI-compatible API');
-  Choice.Add('Keep my current settings, or set it up later');
-  if Known('ANTHROPIC_API_KEY') or Known('PILOT_BASE_URL') then
-    Choice.SelectedValueIndex := 2
-  else
-    Choice.SelectedValueIndex := 0;
-
-  Claude := CreateInputQueryPage(Choice.ID, 'Claude', 'Paste your API key.', 'Create one at platform.claude.com. It is saved only in your Windows account on this PC.');
-  Claude.Add('API key:', True);
-
-  Other := CreateInputQueryPage(Claude.ID, 'Your AI service', 'The model must support tool calling.', 'Settings are saved only in your Windows account on this PC.');
-  Other.Add('Address:', False);
-  Other.Add('Model name:', False);
-  Other.Add('API key (leave empty if it needs none):', True);
-  Other.Values[0] := 'http://localhost:11434/v1';
-end;
-
-function ShouldSkipPage(PageID: Integer): Boolean;
-begin
-  Result := ((PageID = Claude.ID) and (Choice.SelectedValueIndex <> 0)) or ((PageID = Other.ID) and (Choice.SelectedValueIndex <> 1));
-end;
-
-function NextButtonClick(CurPageID: Integer): Boolean;
-begin
-  Result := True;
-  if (CurPageID = Claude.ID) and (Trim(Claude.Values[0]) = '') then
-    Result := False;
-  if (CurPageID = Other.ID) and ((Trim(Other.Values[0]) = '') or (Trim(Other.Values[1]) = '')) then
-    Result := False;
-  if not Result then
-    MsgBox('Please fill this in, or go back and choose to set it up later.', mbInformation, MB_OK);
-end;
-
-procedure SaveChoice;
-begin
-  if Choice.SelectedValueIndex = 0 then
-  begin
-    Keep('ANTHROPIC_API_KEY', Claude.Values[0]);
-    Keep('PILOT_PROVIDER', 'claude');
-  end
-  else if Choice.SelectedValueIndex = 1 then
-  begin
-    Keep('PILOT_BASE_URL', Other.Values[0]);
-    Keep('PILOT_OPEN_MODEL', Other.Values[1]);
-    Keep('PILOT_API_KEY', Other.Values[2]);
-    Keep('PILOT_PROVIDER', 'open');
-  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -138,7 +63,6 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
-  SaveChoice;
   WizardForm.StatusLabel.Caption := 'Downloading what PilotDive needs. Progress is in the other window.';
   Show := SW_SHOW;
   if WizardSilent then

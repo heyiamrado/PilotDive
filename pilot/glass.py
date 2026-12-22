@@ -1,6 +1,7 @@
 import numpy as np
 from PIL import Image, ImageEnhance, ImageFilter
-from PySide6.QtGui import QColor, QImage, QPixmap
+from PySide6.QtCore import QPointF, Qt
+from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter, QPen, QPixmap
 
 RIM = 17
 BEND = 30
@@ -15,6 +16,10 @@ def light(rgb) -> np.ndarray:
     c = np.asarray(rgb, dtype=np.float32) / 255
     c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
     return c @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+
+
+def css(color: QColor) -> str:
+    return f"rgba({color.red()}, {color.green()}, {color.blue()}, {color.alpha()})"
 
 
 def contrast(a: float, b: float) -> float:
@@ -83,3 +88,42 @@ class Glass:
         self.goal = next((a for a in np.arange(self.least, self.most, 0.03) if contrast(float(light(hard * (1 - a) + over * a)), ink) >= CONTRAST), self.most)
         if fresh:
             self.veil = self.goal
+
+
+def paint_glass(p: QPainter, glass, outline, at: QPointF | None = None):
+    path = outline(0.5)
+    box = path.boundingRect()
+    p.setPen(Qt.NoPen)
+    for grow, alpha in ((4, 6), (2.5, 9), (1, 14)):
+        p.setBrush(QColor(0, 0, 30, alpha))
+        p.drawPath(outline(0.5 - grow).translated(0, 1))
+    p.save()
+    p.setClipPath(path)
+    if glass.pixmap:
+        p.drawPixmap(at if at is not None else box.topLeft() - QPointF(0.5, 0.5), glass.pixmap)
+    p.fillPath(path, glass.cover())
+    shine = QLinearGradient(0, box.top(), 0, box.bottom())
+    shine.setColorAt(0, QColor(255, 255, 255, 60))
+    shine.setColorAt(min(0.3, 14 / box.height()), QColor(255, 255, 255, 8))
+    shine.setColorAt(1 - min(0.2, 8 / box.height()), QColor(255, 255, 255, 0))
+    shine.setColorAt(1, QColor(255, 255, 255, 38))
+    p.fillPath(path, shine)
+    p.restore()
+
+
+def paint_rim(p: QPainter, outline):
+    path = outline(0)
+    box = path.boundingRect()
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(QColor(20, 25, 60, 45), 1))
+    p.drawPath(path)
+    rim = QLinearGradient(box.topLeft(), box.bottomRight())
+    for at, alpha in ((0, 255), (0.3, 120), (0.55, 70), (0.8, 130), (1, 235)):
+        rim.setColorAt(at, QColor(255, 255, 255, alpha))
+    p.setPen(QPen(rim, 1.3))
+    p.drawPath(outline(1))
+    soft = QLinearGradient(box.topLeft(), box.bottomLeft())
+    for at, alpha in ((0, 70), (0.4, 0), (0.7, 0), (1, 50)):
+        soft.setColorAt(at, QColor(255, 255, 255, alpha))
+    p.setPen(QPen(soft, 3))
+    p.drawPath(outline(3))

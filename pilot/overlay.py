@@ -10,25 +10,26 @@ import mss
 import numpy as np
 import uiautomation as auto
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QFontDatabase, QFontMetrics, QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QFontDatabase, QFontMetrics, QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PySide6.QtWidgets import QApplication, QWidget
 from pynput import keyboard
 
-from . import agent, menu, plan, routines, settings, teach, ui as windows
+from . import account, agent, menu, plan, routines, settings, teach, ui as windows, updates
 from .captions import Captions
+from .connect import Connect
 from .desktop import Desktop
 from .flow import Flow, ease
-from .glass import Glass
+from .glass import Glass, paint_glass, paint_rim
 from .glow import Glow
 from .guard import agreed, Guard, plain
 from .history import History
 from .lesson import Lesson
 from .memory import Memory
 from .skills import Skills
+from .stage import Stage
 from .mic import Microphone, names
 from .progress import Progress
-from .spend import Spend, limit
 from .shortcut import Recorder, Shortcut, problem, shown
 from .tools import UNCLEAR
 from .voice import Listener
@@ -52,7 +53,6 @@ ROW = 32
 TAG = 27
 SHORT = {"done": "Done", "confirm": "Allow this?", "asking": "Question", "setup": "Your voice"}
 NAME = "pilot-bar"
-EXCLUDE_FROM_CAPTURE = 0x11
 NOACTIVATE = 0x08000000
 EXSTYLE = -20
 
@@ -67,6 +67,7 @@ class Bus(QObject):
     keys = Signal(str)
     taught = Signal(str)
     learned = Signal(str)
+    unset = Signal()
 
 
 class Overlay(QWidget):
@@ -103,6 +104,8 @@ class Overlay(QWidget):
         self.bus = Bus()
         self.bus.taught.connect(self.lesson_over)
         self.bus.learned.connect(self.show_skill)
+        self.chooser = Connect(self.reconnect)
+        self.bus.unset.connect(self.chooser.open)
         desktop.learned = self.bus.learned.emit
         self.progress = Progress(lambda: desktop.jobs)
         self.progress.start()
@@ -114,6 +117,7 @@ class Overlay(QWidget):
         self.glass = Glass()
         self.card_glass = Glass(least=0.18, most=0.7, blur=4)
         self.grabber = mss.mss()
+        self.stage = Stage()
         self.shown = np.zeros(28)
         self.speed = np.zeros(28)
         self.voice = 0.0
@@ -144,16 +148,20 @@ class Overlay(QWidget):
 
         threading.Thread(target=self.prepare, daemon=True).start()
         threading.Thread(target=self.work, daemon=True).start()
-        self.glow = Glow(lambda: self.running)
+        self.glow = Glow(lambda: self.running, self.stage)
         self.frames = QTimer(self, timeout=self.tick, interval=16)
         self.frames.setTimerType(Qt.PreciseTimer)
         self.frames.start()
         self.panes = QTimer(self, timeout=self.refresh_glass, interval=50)
         self.panes.start()
+        QTimer.singleShot(1500, lambda: menu.build(self).sizeHint())
+        self.updates = updates.Updates()
+        self.news = QTimer(self, timeout=self.look, interval=60_000)
+        self.news.start()
 
     def showEvent(self, event):
         hwnd = int(self.winId())
-        ctypes.windll.user32.SetWindowDisplayAffinity(hwnd, EXCLUDE_FROM_CAPTURE)
+        self.stage.mark(self)
         style = ctypes.windll.user32.GetWindowLongW(hwnd, EXSTYLE)
         ctypes.windll.user32.SetWindowLongW(hwnd, EXSTYLE, style | NOACTIVATE)
         self.refresh_glass()
@@ -175,9 +183,35 @@ class Overlay(QWidget):
     def settings_menu(self):
         if self.running or self.listener.active or self.listener.busy or self.state == "setup":
             return
-        self.popup = menu.build(names(), self.mic.name, shown(self.keys.name), self.history.items, self.pick_mic, self.pick_shortcut, self.record_shortcut, self.forget, self.mini, self.switch, QApplication.quit, self.routines.items, self.inbox.put, self.drop, teach.taught(), self.teach, self.unlearn, self.memory.items, self.unknow, Spend().summary(), self.muted, self.mute, self.models(), self.skills.items, self.unskill, limit(), self.pick_limit)
+        self.popup = menu.build(self)
         corner = (QPointF(H, -14) if self.mini else self.gear_rect().topRight() - QPointF(0, 14)) + self.origin()
         menu.show(self.popup, self.mapToGlobal(corner.toPoint()))
+
+    def look(self):
+        threading.Thread(target=self.updates.check, daemon=True).start()
+        version = self.updates.unseen()
+        if version and self.state == "idle" and not self.running and not (self.popup and self.popup.isVisible()):
+            settings.save(told=version)
+            self.set_status("done", f"PilotDive {version} is out. Right-click me to get it")
+
+    def update_page(self):
+        QDesktopServices.openUrl(QUrl(updates.PAGE))
+
+    def show_off(self):
+        self.stage.turn(self, self.glow)
+        self.set_status("done", "Recordings can see me now, until I close" if self.stage.open else "Hidden from recordings again")
+
+    def choose_ai(self):
+        self.chooser.open()
+
+    def reconnect(self, new: account.Choice):
+        try:
+            self.provider = self.connect(new)
+        except Exception as e:
+            print(f"no AI: {e!r}")
+            self.set_status("done", "That didn't work. Open AI model in the settings and try again")
+            return
+        self.set_status("done", f"Connected to {account.NAMES[new.provider]}")
 
     def teach(self, name: str):
         if self.wake is None:
@@ -306,13 +340,18 @@ class Overlay(QWidget):
 
     def work(self):
         try:
-            self.provider = provider = self.connect()
+            if not account.ready():
+                self.bus.unset.emit()
+            self.provider = self.connect()
         except Exception as e:
-            self.bus.status.emit("done", f"Can't reach the AI model: {e}")
-            return
+            print(f"no AI yet: {e!r}")
         with auto.UIAutomationInitializerInThread():
             while True:
-                task = self.inbox.get()
+                task, provider = self.inbox.get(), self.provider
+                if not provider:
+                    self.bus.status.emit("done", "Choose your AI first")
+                    self.bus.unset.emit()
+                    continue
                 self.running = True
                 self.bus.status.emit("working", task)
                 log = lambda line: print(f"{time.strftime('%H:%M:%S')} {line.strip()}") if line.startswith("step ") else self.bus.status.emit("working", line.strip())
@@ -720,10 +759,10 @@ class Overlay(QWidget):
         g = self.geometry()
         box = {"left": round((g.x() + self.origin().x() + area.x()) * ratio), "top": round((g.y() + self.origin().y() + area.y()) * ratio), "width": round(area.width() * ratio), "height": round(area.height() * ratio)}
         try:
-            raw = self.grabber.grab(box)
+            size, rgb = self.stage.behind(self.grabber, box)
         except mss.ScreenShotError:
             return
-        glass.show(tuple(raw.size), raw.rgb, radius, ratio)
+        glass.show(size, rgb, radius, ratio)
 
     def halo_colors(self) -> list[QColor]:
         t = time.perf_counter() * 0.9
@@ -758,7 +797,7 @@ class Overlay(QWidget):
         outline = rounded(QRectF(0, 0, wide, H), H / 2)
         self.paint_pane(p, "bar", self.glass, outline)
         self.paint_halo(p, outline(0.5), 0, wide)
-        self.paint_kept(p, "rim", outline, lambda q: self.paint_rim(q, outline))
+        self.paint_kept(p, "rim", outline, lambda q: paint_rim(q, outline))
         self.paint_mic(p, float(self.mini))
         if self.mini:
             self.paint_badges(p)
@@ -838,7 +877,7 @@ class Overlay(QWidget):
         outline = self.flow.outline(open_, rush, t)
         body = outline(0.5)
         box = body.boundingRect()
-        self.paint_glass(p, self.bar_glass, outline, QPointF(self.shift, 0))
+        paint_glass(p, self.bar_glass, outline, QPointF(self.shift, 0))
         small = 1 - ease(open_ * 12)
         self.glass = self.orb_glass if small > 0.5 else self.bar_glass
         if small and self.orb_glass.pixmap:
@@ -853,7 +892,7 @@ class Overlay(QWidget):
         p.setClipPath(outline(2))
         p.drawPixmap(QPointF(self.shift, 0), self.reveal(self.flow.left(open_) + H - self.shift, box.right() - self.shift))
         p.restore()
-        self.paint_rim(p, outline)
+        paint_rim(p, outline)
         p.translate(self.flow.left(open_), 0)
         self.paint_mic(p, 1 - ease(open_))
 
@@ -908,44 +947,7 @@ class Overlay(QWidget):
 
     def paint_pane(self, p: QPainter, name: str, glass: Glass, outline):
         look = glass.pixmap.cacheKey() if glass.pixmap else 0, glass.dark, round(255 * glass.veil)
-        self.paint_kept(p, name, outline, lambda q: self.paint_glass(q, glass, outline), look)
-
-    def paint_glass(self, p: QPainter, glass: Glass, outline, at: QPointF | None = None):
-        path = outline(0.5)
-        box = path.boundingRect()
-        p.setPen(Qt.NoPen)
-        for grow, alpha in ((4, 6), (2.5, 9), (1, 14)):
-            p.setBrush(QColor(0, 0, 30, alpha))
-            p.drawPath(outline(0.5 - grow).translated(0, 1))
-        p.save()
-        p.setClipPath(path)
-        if glass.pixmap:
-            p.drawPixmap(at if at is not None else box.topLeft() - QPointF(0.5, 0.5), glass.pixmap)
-        p.fillPath(path, glass.cover())
-        shine = QLinearGradient(0, box.top(), 0, box.bottom())
-        shine.setColorAt(0, QColor(255, 255, 255, 60))
-        shine.setColorAt(min(0.3, 14 / box.height()), QColor(255, 255, 255, 8))
-        shine.setColorAt(1 - min(0.2, 8 / box.height()), QColor(255, 255, 255, 0))
-        shine.setColorAt(1, QColor(255, 255, 255, 38))
-        p.fillPath(path, shine)
-        p.restore()
-
-    def paint_rim(self, p: QPainter, outline):
-        path = outline(0)
-        box = path.boundingRect()
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(20, 25, 60, 45), 1))
-        p.drawPath(path)
-        rim = QLinearGradient(box.topLeft(), box.bottomRight())
-        for at, alpha in ((0, 255), (0.3, 120), (0.55, 70), (0.8, 130), (1, 235)):
-            rim.setColorAt(at, QColor(255, 255, 255, alpha))
-        p.setPen(QPen(rim, 1.3))
-        p.drawPath(outline(1))
-        soft = QLinearGradient(box.topLeft(), box.bottomLeft())
-        for at, alpha in ((0, 70), (0.4, 0), (0.7, 0), (1, 50)):
-            soft.setColorAt(at, QColor(255, 255, 255, alpha))
-        p.setPen(QPen(soft, 3))
-        p.drawPath(outline(3))
+        self.paint_kept(p, name, outline, lambda q: paint_glass(q, glass, outline), look)
 
     def paint_mic(self, p: QPainter, small: float):
         r = self.mic_rect()
@@ -1070,7 +1072,7 @@ class Overlay(QWidget):
         card = whole(card)
         outline = rounded(card, 20)
         self.paint_pane(p, "card", self.card_glass, outline)
-        self.paint_kept(p, "card rim", outline, lambda q: self.paint_rim(q, outline))
+        self.paint_kept(p, "card rim", outline, lambda q: paint_rim(q, outline))
         parts, tall = self.caption_parts()
         self.paint_progress(p, card.adjusted(18, 12 + tall, -18, 0))
         for text, font, y, box in parts:
@@ -1165,7 +1167,7 @@ class Overlay(QWidget):
         card = self.card_rect(text)
         outline = rounded(card, 20)
         self.paint_pane(p, "card", self.card_glass, outline)
-        self.paint_kept(p, "card rim", outline, lambda q: self.paint_rim(q, outline))
+        self.paint_kept(p, "card rim", outline, lambda q: paint_rim(q, outline))
         p.setPen(self.card_glass.color(250))
         rows = ROW * len(self.progress.items[:2])
         self.paint_progress(p, card.adjusted(20, card.height() - 11 - rows, -20, 0))
@@ -1297,6 +1299,7 @@ def serve(ui: Overlay) -> QLocalServer:
 
 def launch(connect, steps: int, listener_args: dict, auto: bool = False):
     app = QApplication([])
+    app.setQuitOnLastWindowClosed(False)
     if already_running():
         return
     for font in (Path(__file__).parent / "fonts").glob("*.ttf"):

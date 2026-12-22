@@ -15,7 +15,8 @@
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" alt="The glass bar listening, working and finishing a task" width="600">
+  <a href="assets/demo.mp4"><img src="assets/demo.webp" alt="PilotDive writes a packing list in Notepad, then switches Windows to dark mode" width="800"></a><br>
+  <sub>Animated demo: the bar is PilotDive's own, the desktop is drawn. Click it for the full-size video.</sub>
 </p>
 
 ## Why PilotDive
@@ -33,8 +34,8 @@
 ## Quick start
 
 1. Download [**PilotDive-Setup.exe**](https://github.com/heyiamrado/PilotDive/releases/latest/download/PilotDive-Setup.exe) and open it.
-2. Choose your AI and paste your key.
-3. Wait for the downloads, then say "Pilot".
+2. Wait for the downloads, then start PilotDive.
+3. Choose your AI and paste your key, then say "Pilot".
 
 You need Windows 10 or 11 (64-bit), a microphone and about 6 GB of free space. You don't need Python or administrator rights. An NVIDIA graphics card makes speech recognition faster and more accurate, but it is optional.
 
@@ -61,28 +62,32 @@ Without an NVIDIA graphics card, use `pip install -e .` instead. To build the se
 
 ## Choose your AI
 
-Set your key as an environment variable, then open a new terminal. Never write keys into the project files.
+PilotDive asks on the first start. Later, click the gear on the bar, then **AI model**. It tests the connection before it saves anything.
 
-| Provider | Set up | Start | Status |
-|---|---|---|---|
-| **Claude** (default) | `ANTHROPIC_API_KEY` | `pilot` | Used every day |
-| **OpenAI-compatible API** | see below | `pilot --provider open` | New: the connection is tested, results depend on the model |
-| **OpenAI** | `OPENAI_API_KEY`, `OPENAI_MODEL` | `pilot --provider openai` | Experimental, not tested yet |
+| Choice | What you need | Status |
+|---|---|---|
+| **Claude** (default) | An [API key](https://platform.claude.com/settings/keys) | Used every day |
+| **OpenAI** | An [API key](https://platform.openai.com/api-keys) and a model name | New, not tested with a real account yet |
+| **Custom** | The address of any OpenAI-compatible API, a model name, and a key if it needs one | New, results depend on the model |
 
-With Claude, easy steps use Haiku and hard steps switch to Sonnet, then back.
+With Claude you can pick **Haiku + Sonnet** (default: easy steps use Haiku, hard steps switch to Sonnet, then back), **Sonnet**, or **Opus**. For the same amount of text, Sonnet costs about 20 times as much as Haiku and Opus about 40 times.
 
-### Any OpenAI-compatible API
+Keys you paste, the address and the model are kept in Windows Credential Manager on your PC, not in a file. PilotDive removes your key from command results before the AI sees them, does not pass key variables to commands, and asks before a command that reads saved passwords or keys. Programs running under your Windows account can still read that store, so set a spending limit on your provider's website too.
 
-This covers servers such as Ollama, LM Studio, vLLM, llama.cpp, OpenRouter, Groq, Together and DeepSeek.
+**Custom** covers servers such as Ollama, LM Studio, vLLM, llama.cpp, OpenRouter, Groq, Together and DeepSeek. For Ollama on your own PC, the address is `http://localhost:11434/v1`. The model **must support tool calling**, and should read images for tasks with pictures. Small models make more mistakes, so keep AUTO mode off until you trust yours.
 
-```powershell
-setx PILOT_PROVIDER open
-setx PILOT_BASE_URL http://localhost:11434/v1
-setx PILOT_OPEN_MODEL your-model-name
-setx PILOT_API_KEY your-key
-```
+<details>
+<summary><b>Use environment variables instead</b></summary>
 
-A server on your own PC usually needs no `PILOT_API_KEY`. The model **must support tool calling**, and should read images for tasks with pictures. Small models make more mistakes, so keep AUTO mode off until you trust yours.
+A choice saved in the settings comes first. A key set this way is plain text in your Windows settings: **Protect this key** in the AI model window moves it to Credential Manager.
+
+| Provider | Variables |
+|---|---|
+| `PILOT_PROVIDER=claude` | `ANTHROPIC_API_KEY`, `PILOT_MODEL` (haiku, sonnet or opus) |
+| `PILOT_PROVIDER=openai` | `OPENAI_API_KEY`, `OPENAI_MODEL` |
+| `PILOT_PROVIDER=open` | `PILOT_BASE_URL`, `PILOT_OPEN_MODEL`, `PILOT_API_KEY` |
+
+</details>
 
 ## Try saying
 
@@ -103,6 +108,7 @@ PilotDive controls your real mouse, keyboard and files, and AI models make mista
 - **What stays on your PC:** your voice. No recordings are saved.
 - **Local files:** settings, history, facts, skills and routines are in `.pilot*` files in your user folder. History and logs can contain what you said, so don't share them.
 - **AUTO mode** skips most questions. Public posts and dangerous commands still ask.
+- **Updates:** once a day PilotDive asks GitHub for the newest version number and tells you if there is a new one. It never installs anything by itself. To turn this off, add `"updates": false` to `.pilot.json` in your user folder.
 
 Found a security problem? Please use [a private report](https://github.com/heyiamrado/PilotDive/security/advisories/new), not a public issue.
 

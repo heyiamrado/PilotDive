@@ -9,6 +9,9 @@ from pathlib import Path
 
 import imageio_ffmpeg
 
+from .account import KEYS
+
+PRIVATE = {*KEYS.values()}
 NO_WINDOW = 0x08000000
 PYTHON = str(Path(sys.executable).with_name("python.exe"))
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
@@ -28,7 +31,7 @@ class Job:
         self.began = time.monotonic()
         self.process = subprocess.Popen(
             args, stdin=stdin, stdout=handle, stderr=subprocess.STDOUT,
-            creationflags=NO_WINDOW, cwd=Path.home(), env=os.environ | {"FFMPEG": FFMPEG},
+            creationflags=NO_WINDOW, cwd=Path.home(), env={k: v for k, v in os.environ.items() if k not in PRIVATE} | {"FFMPEG": FFMPEG},
         )
         os.close(handle)
 

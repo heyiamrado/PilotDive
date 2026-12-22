@@ -20,6 +20,7 @@ TRIM = {
 
 LIMITS = httpx2.Limits(max_connections=10, max_keepalive_connections=4, keepalive_expiry=240)
 STRONGER = "claude-sonnet-5-5"
+HELPER = "claude-haiku-5-5"
 THINKER = "claude-sonnet-5-6"
 SYSTEM = [{"type": "text", "text": PROMPT, "cache_control": {"type": "ephemeral", "ttl": "1h"}}]
 
@@ -37,8 +38,8 @@ def picture(data: str) -> dict:
 
 
 class Claude:
-    def __init__(self, model: str = "claude-haiku-5-5", effort: str = "low"):
-        self.client = anthropic.Anthropic(http_client=anthropic.DefaultHttpxClient(limits=LIMITS))
+    def __init__(self, model: str = "claude-haiku-5-5", effort: str = "low", key: str | None = None):
+        self.client = anthropic.Anthropic(api_key=key or None, http_client=anthropic.DefaultHttpxClient(limits=LIMITS))
         self.usual = model
         self.effort = effort
         self.spend = Spend()
@@ -99,12 +100,12 @@ class Claude:
 
     def small(self, guide: str, text: str, schema: dict, image: str | None = None) -> str:
         r = self.client.messages.create(
-            model=self.usual,
+            model=HELPER,
             max_tokens=1500,
             system=guide,
             messages=[{"role": "user", "content": [*([picture(image)] if image else []), {"type": "text", "text": text}]}],
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
-            **quick(self.usual),
+            **quick(HELPER),
         )
         return self.answer(r)
 

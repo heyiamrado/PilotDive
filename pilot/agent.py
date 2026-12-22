@@ -3,7 +3,7 @@ import re
 import threading
 import time
 
-from . import apps, plan, screen, shell, skills
+from . import account, apps, plan, screen, shell, skills
 from .desktop import Desktop
 from .history import History
 from .review import LONG, Work, outline
@@ -12,10 +12,12 @@ from .tools import UNCLEAR, Result
 
 def handle(call, desktop: Desktop, meaning=lambda question, reply: "") -> Result:
     try:
-        return use(call, desktop, meaning)
+        result = use(call, desktop, meaning)
+        result.text = account.hide(result.text)
+        return result
     except Exception as e:
         print(f"{call.name} failed: {e!r}")
-        return Result(call.id, f"{call.name} failed: {e}. Try again or use another way.", error=True)
+        return Result(call.id, f"{call.name} failed: {account.hide(str(e))}. Try again or use another way.", error=True)
 
 
 def use(call, desktop: Desktop, meaning) -> Result:
@@ -113,7 +115,7 @@ def run(task: str, provider, desktop: Desktop, history: History, max_steps: int 
         result = thought.refusal() or steps(task, recap, provider, desktop, max_steps, inbox, log, thought, meaning, work, desktop.skills.text(given))
         improve(work, given, provider, desktop)
     except Exception as e:
-        result = str(e) if str(e) == FULL else f"Error: {e}"
+        result = str(e) if str(e) == FULL else account.hide(f"Error: {e}")
     provider.clear()
     history.end(result)
     return result

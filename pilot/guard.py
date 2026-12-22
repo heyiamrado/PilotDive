@@ -35,6 +35,7 @@ def agreed(text: str) -> bool | None:
 DANGER = re.compile(
     r"remove-item|\brm\b|\bdel\b|\brd\b|rmdir|erase|\bformat(-volume)?\s+[a-z]:|clear-disk|reg\s+delete|remove-itemproperty|"
     r"set-executionpolicy|invoke-expression|\biex\b|uninstall|stop-computer|restart-computer|shutdown|bcdedit|diskpart|"
+    r"_api_key|cmdkey|vaultcmd|passwordvault|cred(read|enumerate)|win32cred|keyring|pilotdive/|"
     r"takeown|icacls|net\s+user|set-mppreference|disable-|cipher\s+/w",
     re.I,
 )
