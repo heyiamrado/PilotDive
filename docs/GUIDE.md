@@ -105,3 +105,9 @@ The settings menu shows what Pilot spent today and this month, counted from the 
 ## Stop recording
 
 One shortcut does both: press it to start talking, press it again to finish and run what you said (clicking the mic does the same). While you talk the buttons dissolve into the glowing border, and they come back after. Esc twice throws the recording away. "Turn mic off" ignores all sound until you click the mic. Voices much quieter than yours are ignored.
+
+## Skills, checks and the daily limit
+
+- **Skills** are saved in `.pilot-skills.json` in your user folder. After a hard task that was checked, Pilot asks the AI what it noticed and keeps a short how-to note. Only notes that match a new request are sent with it. Notes with passwords, dangerous commands or anything about skipping questions are refused. A note is dropped after it fails twice in a row.
+- **Checks** run after drawings, hard tasks and tasks of four steps or more. The usual model compares your request with the last result, and with a picture if the task used one. If something is missing, Pilot tries again up to two times, then says what is not done.
+- **The daily limit** is in the settings. When it is reached, Pilot asks before each new amount of the same size, also in AUTO mode. It works with Claude only, because Pilot doesn't know the prices of other services.

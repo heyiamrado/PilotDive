@@ -32,6 +32,10 @@ def quick(model: str) -> dict:
     return {}
 
 
+def picture(data: str) -> dict:
+    return {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": data}}
+
+
 class Claude:
     def __init__(self, model: str = "claude-haiku-5-5", effort: str = "low"):
         self.client = anthropic.Anthropic(http_client=anthropic.DefaultHttpxClient(limits=LIMITS))
@@ -52,7 +56,6 @@ class Claude:
 
     def use(self, model: str):
         self.model = model
-        self.thinking = quick(model)
 
     def boost(self) -> bool:
         if "haiku" not in self.model:
@@ -92,24 +95,45 @@ class Claude:
             messages=[{"role": "user", "content": text}],
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
         )
+        return self.answer(r)
+
+    def small(self, guide: str, text: str, schema: dict, image: str | None = None) -> str:
+        r = self.client.messages.create(
+            model=self.usual,
+            max_tokens=1500,
+            system=guide,
+            messages=[{"role": "user", "content": [*([picture(image)] if image else []), {"type": "text", "text": text}]}],
+            output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+            **quick(self.usual),
+        )
+        return self.answer(r)
+
+    def answer(self, r) -> str:
         self.spend.add(r.model, r.usage)
         return next((b.text for b in r.content if b.type == "text"), "") if r.stop_reason == "end_turn" else ""
 
-    def step(self) -> Turn:
-        self.used.add(self.model)
-        r = self.client.beta.messages.create(
-            model=self.model,
+    def reflect(self):
+        model, talk = self.model, [*self.messages]
+        return lambda question: self.answer(self.create(model, [*talk[:-1], talk[-1] | {"content": [*talk[-1]["content"], {"type": "text", "text": question}]}]))
+
+    def create(self, model: str, messages: list):
+        return self.client.beta.messages.create(
+            model=model,
             max_tokens=16000,
             system=SYSTEM,
             tools=self.tools,
-            messages=self.messages,
+            messages=messages,
             cache_control={"type": "ephemeral"},
             output_config={"effort": self.effort},
             betas=["server-side-fallback-2026-07-01", "context-management-2025-06-27"],
             fallbacks="default",
             context_management=TRIM,
-            **self.thinking,
+            **quick(model),
         )
+
+    def step(self) -> Turn:
+        self.used.add(self.model)
+        r = self.create(self.model, self.messages)
         self.spend.add(r.model, r.usage)
         self.used.add(r.model)
         if r.stop_reason == "refusal":
@@ -128,5 +152,5 @@ class Claude:
     def block(self, r: Result) -> dict:
         content = [{"type": "text", "text": r.text}]
         if r.image:
-            content.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": r.image}})
+            content.append(picture(r.image))
         return {"type": "tool_result", "tool_use_id": r.id, "content": content, "is_error": r.error}

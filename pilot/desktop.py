@@ -55,6 +55,7 @@ class Desktop:
         self.window = None
         self.shot = None
         self.notify = lambda what: None
+        self.learned = lambda when: None
         self.said = ""
         self.failed = False
         self.jobs = []

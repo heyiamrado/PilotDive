@@ -8,6 +8,9 @@ import sys
 import threading
 
 from . import agent, providers
+from .memory import Memory
+from .routines import Routines
+from .skills import Skills
 from .desktop import Desktop
 from .guard import Guard
 from .history import LOG, History
@@ -19,12 +22,18 @@ def typing(inbox: queue.Queue):
             inbox.put(line.strip())
 
 
+def equip(guard: Guard) -> Desktop:
+    desktop = Desktop(guard)
+    desktop.memory, desktop.routines, desktop.skills = Memory(), Routines(), Skills()
+    return desktop
+
+
 def console(provider, steps: int, auto: bool):
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
     guard = Guard()
     guard.auto = auto
     guard.start()
-    desktop = Desktop(guard)
+    desktop = equip(guard)
     inbox = queue.Queue()
     history = History()
     threading.Thread(target=typing, args=(inbox,), daemon=True).start()
@@ -64,7 +73,7 @@ def main():
         guard = Guard()
         guard.auto = args.auto
         guard.start()
-        print(agent.run(args.task, connect(), Desktop(guard), History(), args.steps))
+        print(agent.run(args.task, connect(), equip(guard), History(), args.steps))
     elif args.console:
         console(connect(), args.steps, args.auto)
     else:

@@ -25,9 +25,10 @@ from .guard import agreed, Guard, plain
 from .history import History
 from .lesson import Lesson
 from .memory import Memory
+from .skills import Skills
 from .mic import Microphone, names
 from .progress import Progress
-from .spend import Spend
+from .spend import Spend, limit
 from .shortcut import Recorder, Shortcut, problem, shown
 from .tools import UNCLEAR
 from .voice import Listener
@@ -65,6 +66,7 @@ class Bus(QObject):
     listen = Signal()
     keys = Signal(str)
     taught = Signal(str)
+    learned = Signal(str)
 
 
 class Overlay(QWidget):
@@ -95,10 +97,13 @@ class Overlay(QWidget):
         self.history = History()
         self.memory = desktop.memory = Memory()
         self.routines = desktop.routines = routines.Routines()
+        self.skills = desktop.skills = Skills()
         self.popup = None
         self.lesson = self.wake = None
         self.bus = Bus()
         self.bus.taught.connect(self.lesson_over)
+        self.bus.learned.connect(self.show_skill)
+        desktop.learned = self.bus.learned.emit
         self.progress = Progress(lambda: desktop.jobs)
         self.progress.start()
         self.inbox = queue.Queue()
@@ -170,7 +175,7 @@ class Overlay(QWidget):
     def settings_menu(self):
         if self.running or self.listener.active or self.listener.busy or self.state == "setup":
             return
-        self.popup = menu.build(names(), self.mic.name, shown(self.keys.name), self.history.items, self.pick_mic, self.pick_shortcut, self.record_shortcut, self.forget, self.mini, self.switch, QApplication.quit, self.routines.items, self.inbox.put, self.drop, teach.taught(), self.teach, self.unlearn, self.memory.items, self.unknow, Spend().summary(), self.muted, self.mute, self.models())
+        self.popup = menu.build(names(), self.mic.name, shown(self.keys.name), self.history.items, self.pick_mic, self.pick_shortcut, self.record_shortcut, self.forget, self.mini, self.switch, QApplication.quit, self.routines.items, self.inbox.put, self.drop, teach.taught(), self.teach, self.unlearn, self.memory.items, self.unknow, Spend().summary(), self.muted, self.mute, self.models(), self.skills.items, self.unskill, limit(), self.pick_limit)
         corner = (QPointF(H, -14) if self.mini else self.gear_rect().topRight() - QPointF(0, 14)) + self.origin()
         menu.show(self.popup, self.mapToGlobal(corner.toPoint()))
 
@@ -196,6 +201,18 @@ class Overlay(QWidget):
 
     def unknow(self, fact: str):
         self.set_status("done", self.memory.forget(fact))
+
+    def show_skill(self, when: str):
+        if self.state == "done" and not self.running:
+            self.set_status("done", f"{self.text} · New skill: {when}")
+
+    def unskill(self, when: str):
+        self.skills.delete(when)
+        self.set_status("done", f"Skill deleted: {when}")
+
+    def pick_limit(self, value: float):
+        settings.save(limit=value, raised={})
+        self.set_status("done", f"Daily limit: {menu.price(value)}")
 
     def drop(self, name: str):
         self.routines.delete(name)

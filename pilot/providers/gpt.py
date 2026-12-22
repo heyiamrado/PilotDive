@@ -40,6 +40,12 @@ class GPT:
     def think(self, guide: str, text: str, schema: dict) -> str:
         return ""
 
+    def small(self, guide: str, text: str, schema: dict, image: str | None = None) -> str:
+        return ""
+
+    def reflect(self):
+        return lambda question: ""
+
     def step(self) -> Turn:
         self.used.add(self.model)
         r = self.client.responses.create(

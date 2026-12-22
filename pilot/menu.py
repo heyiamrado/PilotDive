@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QMenu
 
 user32 = ctypes.windll.user32
 RECENT = 8
+LIMITS = [0, 1, 2, 5, 10, 20]
 SHORTCUTS = ["Ctrl+Shift+Space", "F9", "F10"]
 STYLE = """
 QMenu { background: #2a2668; border: 1px solid #8f93dd; border-radius: 12px; padding: 6px; color: white; font: 500 10pt Poppins, "Khmer UI"; }
@@ -29,6 +30,10 @@ def short(text: str, size: int = 48) -> str:
     return (text if len(text) <= size else text[: size - 1] + "…").replace("&", "&&")
 
 
+def price(limit: float) -> str:
+    return f"${limit:g}" if limit else "Off"
+
+
 def keyed(menu: QMenu, title: str, names: list[str], current: str, pick, record):
     keys = menu.addMenu(glassy(QMenu(title, menu))).menu()
     choices = QActionGroup(keys)
@@ -40,7 +45,7 @@ def keyed(menu: QMenu, title: str, names: list[str], current: str, pick, record)
     keys.addAction("Set your own…", record)
 
 
-def build(mics: list[str], current: str | None, shortcut: str, items: list[dict], pick, pick_shortcut, record, clear, mini: bool, resize, leave, routines: dict, start, drop, taught: dict[str, bool], teach, unlearn, facts: list[dict], forget, cost: str, muted: bool, mute, models: list[str]) -> QMenu:
+def build(mics: list[str], current: str | None, shortcut: str, items: list[dict], pick, pick_shortcut, record, clear, mini: bool, resize, leave, routines: dict, start, drop, taught: dict[str, bool], teach, unlearn, facts: list[dict], forget, cost: str, muted: bool, mute, models: list[str], skills: list[dict], unskill, limit: float, pick_limit) -> QMenu:
     menu = glassy(QMenu())
     menu.addAction("Show the full bar" if mini else "Show only the mic", resize)
     menu.addAction("Turn mic on" if muted else "Turn mic off", mute)
@@ -73,12 +78,26 @@ def build(mics: list[str], current: str | None, shortcut: str, items: list[dict]
         one = known.addMenu(glassy(QMenu(short(item["fact"], 60), known))).menu()
         one.addAction("Forget this", lambda fact=item["fact"]: forget(fact))
     known.addAction('To add one, say: "Remember that…"').setEnabled(False)
+    able = menu.addMenu(glassy(QMenu(f"Learned skills ({len(skills)})", menu))).menu()
+    for item in reversed(skills[-20:]):
+        one = able.addMenu(glassy(QMenu(short(item["when"], 60), able))).menu()
+        for line in item["how"]:
+            one.addAction(short(line, 90)).setEnabled(False)
+        one.addSeparator()
+        one.addAction("Delete this skill", lambda when=item["when"]: unskill(when))
+    able.addAction("Pilot adds one when it solves a hard task").setEnabled(False)
     past = menu.addMenu(glassy(QMenu(f"History ({len(items)})", menu))).menu()
     for item in reversed(items[-RECENT:]):
         past.addAction(f"{item['at'][5:]}  {short(item['task'])}").setEnabled(False)
     past.menuAction().setEnabled(bool(items))
     menu.addSeparator()
     menu.addAction("Clear history", clear).setEnabled(bool(items))
+    most = menu.addMenu(glassy(QMenu(f"Daily limit ({price(limit)})", menu))).menu()
+    prices = QActionGroup(most)
+    for value in sorted({*LIMITS, limit}):
+        action = QAction(price(value), prices, checkable=True, checked=value == limit)
+        action.triggered.connect(lambda _, value=value: pick_limit(value))
+        most.addAction(action)
     for line in [*models, cost]:
         menu.addAction(line).setEnabled(False)
     menu.addAction("Close Pilot", leave)

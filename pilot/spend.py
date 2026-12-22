@@ -1,9 +1,13 @@
 import json
 import os
+import threading
 import time
 from pathlib import Path
 
+from . import settings
+
 FILE = Path.home() / ".pilot-cost.json"
+LIMIT = 5
 PRICES = {
     "haiku-5-5": (0.10, 0.125, 0.20, 0.01, 0.50),
     "sonnet-5": (2, 2.5, 4, 0.10, 10),
@@ -20,10 +24,19 @@ def price(model: str, usage) -> float:
     return sum(n * rate for n, rate in zip(counts, rates)) / 1e6
 
 
+def today() -> str:
+    return time.strftime("%Y-%m-%d")
+
+
+def limit() -> float:
+    return settings.load().get("limit", LIMIT)
+
+
 class Spend:
     def __init__(self, file: Path = FILE):
         self.file = file
         self.task = 0.0
+        self.lock = threading.Lock()
         try:
             self.days = json.loads(file.read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
@@ -31,14 +44,26 @@ class Spend:
 
     def add(self, model: str, usage):
         cost = price(model, usage)
-        day = time.strftime("%Y-%m-%d")
-        self.task += cost
-        self.days[day] = self.days.get(day, 0) + cost
-        draft = self.file.with_suffix(".tmp")
-        draft.write_text(json.dumps(self.days, indent=1), encoding="utf-8")
-        os.replace(draft, self.file)
+        with self.lock:
+            self.task += cost
+            self.days[today()] = self.spent + cost
+            draft = self.file.with_suffix(".tmp")
+            draft.write_text(json.dumps(self.days, indent=1), encoding="utf-8")
+            os.replace(draft, self.file)
+
+    @property
+    def spent(self) -> float:
+        return self.days.get(today(), 0)
+
+    @property
+    def full(self) -> bool:
+        most = limit()
+        return most > 0 and self.spent >= settings.load().get("raised", {}).get(today(), most)
+
+    def extend(self):
+        settings.save(raised={today(): self.spent + limit()})
 
     def summary(self) -> str:
         month = time.strftime("%Y-%m")
         total = sum(cost for day, cost in self.days.items() if day.startswith(month))
-        return f"Cost: ${self.days.get(time.strftime('%Y-%m-%d'), 0):.2f} today · ${total:.2f} this month"
+        return f"Cost: ${self.spent:.2f} today · ${total:.2f} this month"

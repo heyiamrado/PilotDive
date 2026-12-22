@@ -1,10 +1,12 @@
 import queue
 import re
+import threading
 import time
 
-from . import apps, plan, screen, shell
+from . import apps, plan, screen, shell, skills
 from .desktop import Desktop
 from .history import History
+from .review import LONG, Work, outline
 from .tools import UNCLEAR, Result
 
 
@@ -76,6 +78,7 @@ def hard(step: int, calls, results) -> bool:
 
 
 EASY = 2
+CHECKS = 2
 UNSURE = re.compile(r"still (building|loading|starting|running|installing|downloading|compiling)|(not|n't|haven.t|couldn.t) (yet )?(confirm|verif|check|see)|(please )?check (the|its|your) (terminal|output|screen|status|page)|should (be|now|have)|probably|may (still|not|be)|might", re.I)
 
 
@@ -101,14 +104,54 @@ def run(task: str, provider, desktop: Desktop, history: History, max_steps: int 
     shell.spare.prepare()
     try:
         desktop.guard.reset()
+        if not paid(provider, desktop):
+            raise RuntimeError(FULL)
         thought = understand(task, recap, provider, desktop, history, log)
         meaning = lambda question, reply: think(thought.goal or task, recap, provider, desktop, history, log, plan.exchange(question, reply)).text()
-        result = thought.refusal() or steps(task, recap, provider, desktop, max_steps, inbox, log, thought, meaning)
+        work = Work(thought.goal or task)
+        given = desktop.skills.match(f"{task} {thought.goal}", apps.summary())
+        result = thought.refusal() or steps(task, recap, provider, desktop, max_steps, inbox, log, thought, meaning, work, desktop.skills.text(given))
+        improve(work, given, provider, desktop)
     except Exception as e:
-        result = f"Error: {e}"
+        result = str(e) if str(e) == FULL else f"Error: {e}"
     provider.clear()
     history.end(result)
     return result
+
+
+FULL = "Stopped at your daily limit. You can change it in the settings."
+
+
+def paid(provider, desktop: Desktop) -> bool:
+    spend = getattr(provider, "spend", None)
+    if not spend or not spend.full:
+        return True
+    if not desktop.guard.confirm(f"spend more today? You have used ${spend.spent:.2f} and reached your daily limit", always=True):
+        return False
+    spend.extend()
+    return True
+
+
+def improve(work: Work, given: list[dict], provider, desktop: Desktop):
+    if desktop.guard.stopped or work.verdict == "unknown":
+        return
+    for when in desktop.skills.judge(given, work.verdict == "done"):
+        print(f"skill dropped, it no longer works: {when}")
+    spend = getattr(provider, "spend", None)
+    if work.verdict == "done" and (work.slips or not given and work.tough and work.count >= LONG) and not (spend and spend.full):
+        threading.Thread(target=study, args=(work, given, provider, desktop, provider.reflect()), daemon=True).start()
+
+
+def study(work: Work, given: list[dict], provider, desktop: Desktop, reflect):
+    try:
+        work.noticed = reflect(skills.QUESTION).strip()
+        when = desktop.skills.learn(work, given, provider)
+    except Exception as e:
+        print(f"nothing learned: {e!r}")
+        return
+    if when:
+        print(f"skill learned: {when}")
+        desktop.learned(when)
 
 
 def understand(task: str, recap: str, provider, desktop: Desktop, history: History, log) -> plan.Plan:
@@ -139,14 +182,17 @@ def think(task: str, recap: str, provider, desktop: Desktop, history: History, l
     return thought
 
 
-def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inbox: queue.Queue | None, log, thought: plan.Plan = plan.Plan(), meaning=lambda question, reply: "") -> str:
+def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inbox: queue.Queue | None, log, thought: plan.Plan = plan.Plan(), meaning=lambda question, reply: "", work: Work | None = None, notes: str = "") -> str:
+    work = work or Work(task)
     desktop.said = task
     desktop.spoke = lambda: bool(inbox) and not inbox.empty()
-    provider.start(f"{recap}{task}{thought.text()}\n\n{desktop.observe()}")
+    provider.start(f"{recap}{task}{thought.text()}{notes}\n\n{desktop.observe()}")
     started = time.perf_counter()
     nudged = pushed = False
-    doubts, easy, first = 0, 0, len(desktop.jobs)
+    doubts, checks, easy, first = 0, 0, 0, len(desktop.jobs)
     for step in range(1, max_steps + 1):
+        if not paid(provider, desktop):
+            return FULL
         t = time.perf_counter()
         turn = provider.step()
         think = time.perf_counter() - t
@@ -159,7 +205,11 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
             provider.start("Continue the task with `act`, or call `done` if it is finished or you need to ask the user something.")
             continue
         t = time.perf_counter()
-        results = [handle(c, desktop, meaning) for c in turn.calls]
+        plans, results = [], []
+        for c in turn.calls:
+            plans.append(outline(c, desktop))
+            results.append(handle(c, desktop, meaning))
+        work.note(turn.calls, plans, results, turn.text)
         acted = time.perf_counter() - t
         log(f"step {step}: model {think:.1f}s, desktop {acted:.1f}s, total {time.perf_counter() - started:.1f}s")
         saved = next((r.text for c, r in zip(turn.calls, results) if c.name == "routine" and r.text.startswith("Saved")), None)
@@ -170,7 +220,7 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
         quick = next((c.args["finish"] for c in turn.calls if c.name in ("act", "command") and c.args.get("finish")), None)
         ok = all(r.text.startswith("exit code 0") for c, r in zip(turn.calls, results) if c.name == "command")
         waiting = [s for c in turn.calls for s in c.args.get("left") or []]
-        if quick and step == 1 and not any(map(editing, turn.calls)) and not waiting and ok and not desktop.failed and not any(r.error for r in results):
+        if quick and step == 1 and not work.drew and not any(map(editing, turn.calls)) and not waiting and ok and not desktop.failed and not any(r.error for r in results):
             provider.reply(results, "Finished.")
             return quick if len(quick) > 5 else "Done."
         if finish and waiting and not pushed and not desktop.guard.stopped:
@@ -184,10 +234,24 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
             log(f"step {step}: checking the result before finishing")
             provider.reply(results, f"Not finished yet. {doubt} Call `done` again only with what you really saw.")
             continue
+        summary = finish.args.get("summary", "") if finish else ""
+        if finish and waiting:
+            work.verdict = "not_done"
+        elif finish and work.matters and not desktop.guard.stopped:
+            desktop.notify("Checking the result…")
+            if not work.check(summary, provider, desktop):
+                log(f"step {step}: the check found a problem: {work.missing}")
+                if checks < CHECKS:
+                    checks += 1
+                    provider.boost()
+                    provider.reply(results, f"Not finished yet. A check of the real result says: {work.missing}. Look at it yourself, fix it if that is true, then call `done`.")
+                    continue
+                summary = f"Not fully done: {work.missing}"
         if finish or desktop.guard.stopped:
             provider.reply(results)
-            return finish.args.get("summary", "") if finish else f"stopped: {desktop.guard.reason}"
+            return summary if finish else f"stopped: {desktop.guard.reason}"
         easy = 0 if hard(step, turn.calls, results) else easy + 1
+        work.tough = work.tough or not easy
         if not easy and provider.boost():
             log(f"step {step}: hard task, using the stronger model")
         if easy >= EASY and provider.relax():
@@ -197,4 +261,5 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
             desktop.said += " " + note
             log(f"  correction: {note}")
         provider.reply(results, f"The user says: {note}" if note else "")
+    work.verdict = "not_done"
     return "step limit reached"

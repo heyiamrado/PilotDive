@@ -25,6 +25,9 @@
 - **Hands-free.** Say "Pilot" or "Mister", or press one shortcut to start and stop. Speech is turned into text on your PC.
 - **Asks first.** It checks with you before it sends, pays, deletes or posts. Esc twice stops it at once.
 - **Learns your words.** It remembers names, facts and routines like "start work". You can see and delete them in the settings.
+- **Learns skills.** When it solves a hard task, it saves a short note on what worked and uses it next time. You can read and delete every note, and one that stops working is dropped.
+- **Checks its work.** After drawings and long or hard tasks, a second look at the real result decides if it is done. If something is still missing, it says so.
+- **Daily limit.** With Claude, it asks before spending more than the amount you set ($5 a day at first).
 - **A bar that stays out of the way.** Clear glass, a mic-only mini mode, live captions, progress, and a tag that shows which model is working.
 
 ## Quick start
@@ -98,7 +101,7 @@ PilotDive controls your real mouse, keyboard and files, and AI models make mista
 - **Stop it:** press Esc twice, or the stop button. Moving the mouse pauses it.
 - **What leaves your PC:** your request, the names of buttons and text in the open window, command results, and screenshots when needed. They go to the AI provider you chose. With a model on your own PC, they stay there.
 - **What stays on your PC:** your voice. No recordings are saved.
-- **Local files:** settings, history, facts and routines are in `.pilot*` files in your user folder. History and logs can contain what you said, so don't share them.
+- **Local files:** settings, history, facts, skills and routines are in `.pilot*` files in your user folder. History and logs can contain what you said, so don't share them.
 - **AUTO mode** skips most questions. Public posts and dangerous commands still ask.
 
 Found a security problem? Please use [a private report](https://github.com/heyiamrado/PilotDive/security/advisories/new), not a public issue.
