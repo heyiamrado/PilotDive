@@ -1,6 +1,6 @@
 [project]
 name = "pilotdive"
-version = "0.1.3"
+version = "0.1.4"
 description = "Open-source voice and text control for your Windows PC, with the AI model you choose"
 readme = "README.md"
 license = "MIT"

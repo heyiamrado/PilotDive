@@ -84,6 +84,15 @@ class Update(unittest.TestCase):
         updates.Updates().check()
         self.assertEqual(GitHub.count, 0)
 
+    def test_asking_checks_now(self):
+        settings.save(checked=time.time(), updates=False)
+        self.release("v0.2.0")
+        self.assertIn("0.2.0 is out", updates.Updates().ask())
+        self.release("v0.1.9")
+        self.assertEqual(updates.Updates().ask(), "You have the newest version, 0.1.9")
+        self.release("v0.2.0", 500)
+        self.assertIn("couldn't check", updates.Updates().ask())
+
     def test_message_comes_once_and_only_when_idle(self):
         settings.save(newest="0.2.0", checked=time.time())
         said = []

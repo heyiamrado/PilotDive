@@ -198,6 +198,10 @@ class Overlay(QWidget):
             settings.save(told=version)
             self.set_status("done", f"PilotDive {version} is out. Right-click me to get it")
 
+    def ask_updates(self):
+        self.set_status("working", "Checking for updates…")
+        threading.Thread(target=lambda: self.bus.status.emit("done", self.updates.ask()), daemon=True).start()
+
     def upgrade(self):
         if not self.updating:
             self.updating, self.fetched = True, 0

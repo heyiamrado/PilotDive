@@ -127,9 +127,19 @@ class Updates:
     def __init__(self):
         self.retry = 0.0
 
-    def check(self):
+    def ask(self) -> str:
+        settings.save(checked=0)
+        self.retry = 0.0
+        self.check(True)
+        if not settings.load().get("checked"):
+            return "I couldn't check for updates. Try again later"
+        version = newer()
+        settings.save(told=version)
+        return f"PilotDive {version} is out. Right-click me to get it" if version else f"You have the newest version, {current()}"
+
+    def check(self, asked: bool = False):
         now, saved = time.time(), settings.load()
-        if now < self.retry or not saved.get("updates", True) or abs(now - saved.get("checked", 0)) < DAY:
+        if now < self.retry or not (asked or saved.get("updates", True)) or abs(now - saved.get("checked", 0)) < DAY:
             return
         self.retry = now + HOUR
         try:

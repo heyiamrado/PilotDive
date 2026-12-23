@@ -204,6 +204,7 @@ def build(bar) -> Pane:
     cost(menu, bar)
     menu.mark(menu.addAction(f"AI model ({account.NAMES[account.active()]})…", bar.choose_ai), "\ue99a")
     menu.addSeparator()
+    menu.mark(menu.addAction(f"Version {updates.current()}, check for updates", bar.ask_updates), "\ue895")
     menu.mark(menu.addAction("Close Pilot", QApplication.quit), "\ue711")
     return menu
 
