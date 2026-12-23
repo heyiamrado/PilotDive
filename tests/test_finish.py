@@ -33,7 +33,7 @@ WAIT = ("act", {"actions": [{"type": "wait"}]})
 
 class Finish(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         for patch in (mock.patch.object(settings, "FILE", self.folder / "settings"), mock.patch.object(agent.shell.spare, "prepare"), mock.patch.object(agent.apps, "summary", lambda: ""), mock.patch.object(agent.apps, "profiles", lambda: "")):

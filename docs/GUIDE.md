@@ -48,6 +48,8 @@ Options: `--model haiku|sonnet|opus` for Claude (default from `PILOT_MODEL`, els
 | `pilot/account.py` | The chosen AI, its key and the connection test |
 | `pilot/connect.py` | The AI model window |
 | `pilot/updates.py` | The daily check for a new version, and downloading it |
+| `pilot/plancard.py` | The plan card: shows the steps, asks before starting, and ticks them off |
+| `pilot/pace.py` | Watches long tasks: after 8 steps, and every 5 after that, it checks for being stuck, tries another way once, then stops and says why |
 | `pilot/swap.py` | Replaces the files after Pilot closes, and goes back if the new version doesn't load |
 | `pilot/stage.py` | Hides the bar from captures, or shows it in recordings |
 | `tools/demo.py` | Draws the demo video |
@@ -60,6 +62,8 @@ To add another model provider, write a class like the one in `pilot/providers/op
 Pilot can run PowerShell commands (`command` tool) for speed: opening apps and settings, installing with winget, downloading from official links and checking installer signatures before running them. Commands that delete, format, uninstall, change security settings or run scripts from the internet always ask first, even in AUTO mode.
 
 ## Settings and history
+
+For bigger requests a **plan card** appears beside the bar. Press **Start** or say yes, say no to cancel, or say what to change. **Auto-start** on the card (or **Plans** in the menu) starts plans without asking; sending, posting and deleting still follow Auto-approve. The steps are ticked off from what the AI already reports with each action, so the card needs no extra AI calls. A blue tick means Pilot reports the step as done, green means the result check agreed.
 
 The gear on the bar opens the settings: **Voice** (microphone, your voice, talk shortcut), **Memory** (routines, learned skills, what Pilot knows), **History**, and today's cost with the daily limit, and **AI model** (Claude, OpenAI or a custom service, with its key). The bar is hidden from screenshots and screen recordings, so the AI doesn't see it. **Show in recordings** makes it visible until Pilot closes; the glass then shows your wallpaper, and the window with your API key stays hidden. When a new version is on GitHub, Pilot says so once and the menu shows **Update to PilotDive …**, which downloads `PilotDive-Update.zip`, swaps the files and restarts. If the libraries changed, it opens the download page for the full setup instead (`updates.py`, `swap.py`; `"updates": false` turns the daily check off). Settings are in `~/.pilot.json`; add names Pilot should spell correctly to its `words` list. Requests and results are kept in `~/.pilot-history.json` (last 100), so Pilot remembers them after a restart. Clearing the history deletes that file and empties `pilot.log`.
 

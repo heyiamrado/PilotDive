@@ -219,7 +219,11 @@ class Connect(QWidget):
         if wrong:
             self.say(wrong)
             return
-        account.save(new)
+        try:
+            account.save(new)
+        except OSError:
+            self.say("Windows didn't save the key. Please press the button again.")
+            return
         self.key[1].clear()
         board = QApplication.clipboard()
         if new.key and board.text().strip() == new.key:

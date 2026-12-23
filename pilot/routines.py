@@ -103,7 +103,7 @@ def run(name: str, routines: Routines, provider, desktop, history, max_steps: in
     opened, todo = routines.open(name, desktop)
     ready = f"Ready: {', '.join(opened)}." if opened else ""
     if todo and not desktop.guard.stopped:
-        rest = agent.run("Do these steps in order: " + "; ".join(todo), provider, desktop, history, max_steps, inbox, log)
+        rest = agent.run("Do these steps in order: " + "; ".join(todo), provider, desktop, history, max_steps, inbox, log, agreed=True)
         return f"{ready} {rest}".strip()
     history.begin(name)
     history.end(ready or "Nothing was opened.")

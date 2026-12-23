@@ -11,6 +11,7 @@ import win32gui
 from . import apps, screen, shell, ui
 from .tools import ACTION
 from .guard import BOX, PUBLIC, TRUST, dangerous, Guard, agreed
+from .plan import Board
 from .pointer import glide, move, press
 
 pyautogui.PAUSE = 0.03
@@ -59,6 +60,7 @@ class Desktop:
         self.window = None
         self.shot = None
         self.notify = lambda what: None
+        self.board = Board()
         self.learned = lambda when: None
         self.said = ""
         self.failed = False

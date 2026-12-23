@@ -6,6 +6,7 @@ import time
 from . import account, apps, plan, screen, shell, skills
 from .desktop import Desktop
 from .history import History
+from .pace import Pace
 from .review import LONG, Work, outline, typed
 from .tools import UNCLEAR, Result
 
@@ -79,6 +80,7 @@ def hard(step: int, calls, results) -> bool:
     return failed or step % 10 == 5 or any(c.name == "look" or editing(c) for c in calls) or any(r.image for r in results)
 
 
+ENDS = {"done": "checked", "not_done": "failed", "unknown": "done"}
 EASY = 2
 CHECKS = 2
 BLIND = "You used a terminal, and its text is not in the element list. Call `look` to see that it runs and what it shows. If it asks something, handle that first."
@@ -103,7 +105,7 @@ def drain(inbox: queue.Queue | None) -> str:
     return " ".join(said)
 
 
-def run(task: str, provider, desktop: Desktop, history: History, max_steps: int = 40, inbox: queue.Queue | None = None, log=print) -> str:
+def run(task: str, provider, desktop: Desktop, history: History, max_steps: int = 40, inbox: queue.Queue | None = None, log=print, agreed: bool = False) -> str:
     recap = apps.profiles() + desktop.memory.recap() + desktop.routines.recap() + history.recap()
     history.begin(task)
     shell.spare.prepare()
@@ -111,13 +113,15 @@ def run(task: str, provider, desktop: Desktop, history: History, max_steps: int 
         desktop.guard.reset()
         if not paid(provider, desktop):
             raise RuntimeError(FULL)
-        thought = understand(task, recap, provider, desktop, history, log)
-        meaning = lambda question, reply: think(thought.goal or task, recap, provider, desktop, history, log, plan.exchange(question, reply)).text()
+        thought = agree(understand(task, recap, provider, desktop, history, log), agreed, task, recap, provider, desktop, history, log)
+        meaning = lambda question, reply: think(thought.goal or task, recap, provider, desktop, history, log, plan.exchange(question, reply)).text(False)
         work = Work(thought.goal or task)
         given = desktop.skills.match(f"{task} {thought.goal}", apps.summary())
         result = thought.refusal() or steps(task, recap, provider, desktop, max_steps, inbox, log, thought, meaning, work, desktop.skills.text(given))
+        desktop.board.close_plan("declined" if thought.declined else "stopped" if desktop.guard.stopped else ENDS[work.verdict])
         improve(work, given, provider, desktop)
     except Exception as e:
+        desktop.board.close_plan("failed")
         result = str(e) if str(e) == FULL else account.hide(f"Error: {e}")
     provider.clear()
     history.end(result)
@@ -163,6 +167,21 @@ def understand(task: str, recap: str, provider, desktop: Desktop, history: Histo
     return think(task, recap, provider, desktop, history, log) if plan.needed(task) or desktop.memory.misheard(task) else plan.Plan()
 
 
+def agree(thought: plan.Plan, agreed: bool, task: str, recap: str, provider, desktop: Desktop, history: History, log) -> plan.Plan:
+    while len(thought.way) > 1 and thought.request and not thought.question:
+        reply = desktop.board.approve(thought.goal, thought.way, agreed)
+        said = plan.answer(reply)
+        if said:
+            return thought
+        if said is None:
+            log(f"  Plan change: {reply}")
+            thought = think(task, recap, provider, desktop, history, log, plan.exchange(f"Is this plan right?\n{thought.steps()}", reply))
+        if said is False or not thought.goal:
+            thought.declined = True
+            return thought
+    return thought
+
+
 def think(task: str, recap: str, provider, desktop: Desktop, history: History, log, asked: str = "") -> plan.Plan:
     desktop.notify("Thinking it through…")
 
@@ -189,6 +208,7 @@ def think(task: str, recap: str, provider, desktop: Desktop, history: History, l
 
 def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inbox: queue.Queue | None, log, thought: plan.Plan = plan.Plan(), meaning=lambda question, reply: "", work: Work | None = None, notes: str = "") -> str:
     work = work or Work(task)
+    pace = Pace(work, provider)
     desktop.said = task
     desktop.spoke = lambda: bool(inbox) and not inbox.empty()
     provider.start(f"{recap}{task}{thought.text()}{notes}\n\n{desktop.observe()}")
@@ -227,6 +247,9 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
         quick = next((c.args["finish"] for c in turn.calls if c.name in ("act", "command") and c.args.get("finish")), None)
         ok = all(r.text.startswith("exit code 0") for c, r in zip(turn.calls, results) if c.name == "command")
         waiting = [s for c in turn.calls for s in c.args.get("left") or []]
+        left = thought.left(waiting) if any("left" in c.args for c in turn.calls) else None
+        if left is not None and not desktop.failed and not any(r.error for r in results):
+            desktop.board.update_left(left)
         if quick and step == 1 and not work.drew and not work.blind and not any(map(editing, turn.calls)) and not waiting and ok and not desktop.failed and not any(r.error for r in results):
             provider.reply(results, "Finished.")
             return quick if len(quick) > 5 else "Done."
@@ -269,9 +292,20 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
         if easy >= EASY and provider.relax():
             log(f"step {step}: easy again, using the usual model")
         note = drain(inbox)
+        stuck = {} if note else pace.step(step, plans, results)
+        if stuck and stuck["last"]:
+            log(f"step {step}: stuck, so I stop: {stuck['blocker']}")
+            provider.reply(results)
+            work.verdict = "not_done"
+            return f"I stopped because I'm stuck: {stuck['blocker'].rstrip('.')}. Tell me how to go on"
+        if stuck:
+            log(f"step {step}: stuck, trying another way: {stuck['blocker']}")
+            provider.boost()
+            provider.reply(results, f"You seem stuck: {stuck['blocker']}. Don't try the same thing again. Another way: {stuck['other']} If you are already past this, just go on.")
+            continue
         if note:
             desktop.said += " " + note
             log(f"  correction: {note}")
         provider.reply(results, f"The user says: {note}" if note else "")
     work.verdict = "not_done"
-    return "step limit reached"
+    return f"I stopped after {max_steps} steps to save cost. Say continue to go on"

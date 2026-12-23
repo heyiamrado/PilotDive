@@ -12,9 +12,11 @@ import unittest
 import zipfile
 from http.server import HTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from pilot import settings, updates
+from pilot.overlay import Overlay
 from tests.test_updates import GitHub
 
 PROJECT = '[project]\nname = "pilotdive"\nversion = "{}"\nrequires-python = ">=3.12"\ndependencies = ["{}"]\n'
@@ -97,6 +99,23 @@ class Fetching(Case):
         (self.root / ".git").mkdir()
         with self.assertRaises(updates.FullSetup):
             updates.fetch(root=self.root)
+
+
+class Telling(unittest.TestCase):
+    def start(self, state, news):
+        said = []
+        model = SimpleNamespace(result=lambda: None)
+        bar = SimpleNamespace(mic=SimpleNamespace(start=lambda: 1 / 0), listener=SimpleNamespace(model=model), state=state, history=SimpleNamespace(items=[{"task": "Open Paint"}]), idle=lambda: "idle", bus=SimpleNamespace(status=SimpleNamespace(emit=lambda *a: said.append(a))))
+        with mock.patch.object(updates, "outcome", lambda: news):
+            Overlay.prepare(bar)
+        return said
+
+    def test_the_result_is_told_after_the_restart(self):
+        for state in ("idle", "done"):
+            self.assertEqual(self.start(state, "Updated"), [("done", "Updated")])
+        self.assertEqual(self.start("listening", "Updated"), [])
+        self.assertEqual(self.start("done", ""), [])
+        self.assertEqual(self.start("idle", ""), [("done", "Welcome back. Last: Open Paint")])
 
 
 class Swapping(Case):

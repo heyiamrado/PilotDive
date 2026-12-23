@@ -17,7 +17,7 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QImage, QLinearGradient,
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QApplication, QWidget
 
-from pilot import flow, glow, overlay, settings
+from pilot import flow, glow, overlay, settings, style
 
 W, H, SCALE, FPS, LONG = 960, 540, 2, 60, 20.0
 SPOT = (228, 436)
@@ -41,7 +41,7 @@ def spring(t: float, start: float) -> float:
 
 
 def font(size: float, weight=QFont.DemiBold, family: str = "Poppins") -> QFont:
-    return overlay.label(family, size, weight)
+    return style.label(family, size, weight)
 
 
 def canvas(wide: float = W, high: float = H) -> QImage:

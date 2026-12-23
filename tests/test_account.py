@@ -97,6 +97,14 @@ class Account(unittest.TestCase):
         account.forget("openai")
         self.assertFalse(account.ready())
 
+    def test_a_lost_save_is_repeated(self):
+        real, tries = account.win32cred.CredWrite, []
+        with mock.patch.object(account.win32cred, "CredWrite", lambda entry: tries.append(1) or len(tries) > 2 and real(entry)):
+            account.save(Choice("openai", "gpt-x", "", "key"))
+        self.assertEqual((len(tries), account.choice().key), (3, "key"))
+        with mock.patch.object(account.win32cred, "CredWrite", lambda entry: None), self.assertRaises(OSError):
+            account.save(Choice("open", "m", self.url, "lost"))
+
     def test_switching_keeps_each_setup(self):
         account.save(Choice("open", "good", self.url))
         account.save(Choice("claude", "haiku", "", "a"))

@@ -6,10 +6,11 @@ from pathlib import Path
 from types import SimpleNamespace as Box
 from unittest import mock
 
-from pilot import agent, settings
+from pilot import agent, pace, settings
 from pilot.guard import Guard
 from pilot.history import History
 from pilot.memory import Memory
+from pilot.plan import Board
 from pilot.routines import Routines
 from pilot.skills import Skills
 from pilot.spend import Spend
@@ -26,6 +27,7 @@ class Desktop:
         self.memory, self.routines, self.skills = Memory(folder / "m"), Routines(folder / "r"), Skills(folder / "s")
         self.notify = self.learned = lambda text: None
         self.question = lambda q: "no"
+        self.board = Board()
 
     front = False
 
@@ -65,6 +67,8 @@ class AI:
         return Turn("", [Call("2", "done", {"summary": "Drew a car", "left": []})])
 
     def small(self, guide, text, schema, image=None):
+        if guide == pace.GUIDE:
+            return json.dumps({"failed": [], "verdict": "moving", "blocker": "", "other": ""})
         if "useful" in schema["properties"]:
             return json.dumps(self.notes)
         self.pictures.append(image)
@@ -85,7 +89,7 @@ class AI:
 
 class Learning(unittest.TestCase):
     def setUp(self):
-        folder = tempfile.TemporaryDirectory()
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         for patch in (mock.patch.object(settings, "FILE", self.folder / "settings"), mock.patch.object(agent.shell.spare, "prepare"), mock.patch.object(agent.apps, "summary", lambda: ""), mock.patch.object(agent.apps, "profiles", lambda: "")):

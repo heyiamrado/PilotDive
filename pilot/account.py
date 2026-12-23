@@ -1,6 +1,7 @@
 import ipaddress
 import json
 import os
+import time
 import winreg
 from dataclasses import dataclass
 from urllib.parse import urlparse
@@ -17,6 +18,7 @@ NAMES = {"claude": "Claude", "openai": "OpenAI", "open": "Custom"}
 KEYS = {"claude": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY", "open": "PILOT_API_KEY"}
 MODELS = {"claude": ("PILOT_MODEL", "haiku"), "openai": ("OPENAI_MODEL", "gpt-5"), "open": ("PILOT_OPEN_MODEL", "")}
 PLACE = "Environment"
+TRIES = 5
 NO_TOOLS = "This model can't use tools, so it can't control the PC. Choose another model."
 PING = {"type": "function", "function": {"name": "ping", "description": "Answer the connection test.", "parameters": {"type": "object", "properties": {}}}}
 
@@ -87,8 +89,11 @@ def plain(provider: str) -> str:
 
 def protect(provider: str) -> bool:
     now, name = choice(provider), KEYS[provider]
-    write(now)
-    if not now.key or stored(provider).get("key") != now.key:
+    if not now.key:
+        return False
+    try:
+        write(now)
+    except OSError:
         return False
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, PLACE, 0, winreg.KEY_SET_VALUE) as at:
         winreg.DeleteValue(at, name)
@@ -99,7 +104,12 @@ def protect(provider: str) -> bool:
 
 def write(new: Choice):
     data = json.dumps({"key": new.key, "model": new.model, "url": new.url})
-    win32cred.CredWrite({"Type": win32cred.CRED_TYPE_GENERIC, "TargetName": store(new.provider), "UserName": "PilotDive", "CredentialBlob": data, "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE})
+    for _ in range(TRIES):
+        win32cred.CredWrite({"Type": win32cred.CRED_TYPE_GENERIC, "TargetName": store(new.provider), "UserName": "PilotDive", "CredentialBlob": data, "Persist": win32cred.CRED_PERSIST_LOCAL_MACHINE})
+        if stored(new.provider) == json.loads(data):
+            return
+        time.sleep(0.05)
+    raise OSError("Windows did not keep the key")
 
 
 def save(new: Choice):

@@ -5,8 +5,9 @@ from PySide6.QtCore import QPoint, QRectF, Qt
 from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QApplication, QMenu
 
-from . import account, teach, updates
+from . import account, settings, teach, updates
 from .glass import Glass, css, paint_glass, paint_rim
+from .plancard import alone
 from .mic import names
 from .shortcut import shown
 from .spend import Spend, limit
@@ -197,6 +198,9 @@ def build(bar) -> Pane:
     menu.mark(menu.addAction("Turn mic on" if bar.muted else "Turn mic off", bar.mute), "\ue720" if bar.muted else "\uf781")
     menu.mark(menu.addAction("Show the full bar" if bar.mini else "Show only the mic", bar.switch), "\ue740" if bar.mini else "\ue73f")
     menu.mark(menu.addAction("Hide from recordings" if bar.stage.open else "Show in recordings", bar.show_off), "\ue714")
+    plans = menu.pane("Plans: start by myself" if alone() else "Plans: ask me first", "\ue9d5")
+    choose(plans, [("Ask me first", "ask"), ("Start without asking", "auto")], "auto" if alone() else "ask", lambda value: settings.save(plans=value))
+    plans.say("Sending, posting and deleting still follow Auto-approve")
     menu.addSeparator()
     voice(menu.pane("Voice", "\ue767"), bar)
     memory(menu.pane("Memory", "\ue8f1"), bar)

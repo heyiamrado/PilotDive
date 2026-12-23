@@ -49,6 +49,7 @@ def dangerous(command: str, python: bool = False) -> bool:
 
 class Guard:
     def __init__(self, double_tap: float = 0.6, slack: float = 80):
+        self.through = lambda on: None
         self.double_tap = double_tap
         self.slack = slack
         self.reason = None
@@ -108,11 +109,13 @@ class Guard:
     def quiet(self):
         self.hands = True
         self.busy += 1
+        self.through(True)
         try:
             yield
         finally:
             time.sleep(0.05)
             self.busy -= 1
+            self.through(self.busy > 0)
 
     def risky(self, action: dict, name: str) -> bool:
         return bool(RISKY.search(name)) or action.get("keys", "").lower() in RISKY_KEYS

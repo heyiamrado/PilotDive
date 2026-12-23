@@ -10,7 +10,7 @@ import mss
 import numpy as np
 import uiautomation as auto
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QPoint, QPointF, QRect, QRectF, QSizeF, QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QFontDatabase, QFontMetrics, QColor, QFont, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PySide6.QtWidgets import QApplication, QWidget
 from pynput import keyboard
@@ -28,7 +28,9 @@ from .lesson import Lesson
 from .memory import Memory
 from .skills import Skills
 from .stage import Stage
+from .style import face, fit, label, rounded
 from .mic import Microphone, names
+from .plancard import PlanCard
 from .progress import Progress
 from .shortcut import Recorder, Shortcut, problem, shown
 from .tools import UNCLEAR
@@ -134,6 +136,10 @@ class Overlay(QWidget):
         self.question = None
         self.replies = queue.Queue()
         self.guard.ask = self.ask
+        self.planning = False
+        self.plan = desktop.board = PlanCard(self.zone, self.stage, self.ask_plan)
+        self.plan.chosen.connect(lambda word: self.replies.put(word))
+        self.guard.through = self.plan.let_through
         self.bus.listen.connect(self.listen)
         self.desktop.question = self.ask_user
         self.bus.keys.connect(self.recorded)
@@ -179,9 +185,10 @@ class Overlay(QWidget):
             print(f"wake word off: {e!r}")
         self.listener.model.result()
         print(f"{time.strftime('%H:%M:%S')} ready")
-        if self.state == "idle":
+        news = updates.outcome()
+        if self.state == "idle" or news and self.state == "done":
             last = self.history.items[-1]["task"] if self.history.items else ""
-            news = updates.outcome() or (f"Welcome back. Last: {last}" if last else "")
+            news = news or (f"Welcome back. Last: {last}" if last else "")
             self.bus.status.emit("done" if news else "idle", news or self.idle())
 
     def settings_menu(self):
@@ -230,7 +237,7 @@ class Overlay(QWidget):
         self.fetched = percent
 
     def show_off(self):
-        self.stage.turn(self, self.glow)
+        self.stage.turn(self, self.glow, self.plan)
         self.set_status("done", "Recordings can see me now, until I close" if self.stage.open else "Hidden from recordings again")
 
     def choose_ai(self):
@@ -340,8 +347,10 @@ class Overlay(QWidget):
                 self.answer = answer
             return
         if self.question is not None:
-            if text:
-                self.replies.put(text if self.listener.sure or plain(text) else f"{text} {UNCLEAR}")
+            if self.planning and (not text or self.listener.score <= hearing.WEAK and plan.answer(text) is None):
+                self.bus.status.emit("asking", "I didn't catch that. Press Start, or say it again" if text else self.question)
+            elif text:
+                self.replies.put(text if self.listener.sure or plain(text) or self.planning and plan.answer(text) is not None else f"{text} {UNCLEAR}")
             else:
                 self.bus.listen.emit()
             return
@@ -427,6 +436,23 @@ class Overlay(QWidget):
         self.listener.cancel()
         self.bus.status.emit("working", f"You said: {reply}" if reply else "No answer")
         return reply or "the user did not answer"
+
+    def ask_plan(self) -> str:
+        self.replies = queue.Queue()
+        self.question, self.planning = "Start this plan?", True
+        self.bus.status.emit("asking", self.question)
+        self.bus.listen.emit()
+        reply = None
+        while reply is None and not self.guard.stopped:
+            try:
+                reply = self.replies.get(timeout=0.1)
+            except queue.Empty:
+                pass
+        self.question, self.planning = None, False
+        self.listener.cancel()
+        said = plan.answer(reply or "no")
+        self.bus.status.emit("working", "Starting…" if said else "Changing the plan…" if said is None else "Okay, not started")
+        return reply or "no"
 
     def listen(self):
         if self.muted or self.listener.active or self.listener.busy:
@@ -602,6 +628,13 @@ class Overlay(QWidget):
     def spot(self) -> QPointF:
         return QPointF(self.pos()) + self.origin()
 
+    def zone(self) -> QRectF:
+        bar = QRectF(self.spot(), QSizeF(H if self.mini else W, H))
+        if not self.mini:
+            return bar
+        side = self.beside(CARD + 4, H).translated(self.spot())
+        return bar.united(QRectF(side.left(), bar.top(), side.width(), H))
+
     def remember(self):
         self.settle(self.spot())
         settings.save(spot=[self.spot().x(), self.spot().y()])
@@ -706,7 +739,8 @@ class Overlay(QWidget):
             command = strip_name(live)
             live = live if command is None else command
         if self.question:
-            return self.question, f"{live}…" if self.listener.active and live else "Listening…"
+            waiting = "Press Start, or click me to talk" if self.planning and not self.listener.active else "Listening…"
+            return self.question, f"{live}…" if self.listener.active and live else waiting
         if self.state == "listening" or self.listener.busy:
             return "", f"{live}…" if live else f"Listening…  {shown(self.keys.name)} to finish"
         if self.state == "idle":
@@ -1280,42 +1314,8 @@ def glow_mask(body: QPainterPath, depth: int, power: int, ratio: float) -> QPixm
     return canvas(body.boundingRect().toAlignedRect(), ratio, strokes)
 
 
-def rounded(box: QRectF, radius: float):
-    def outline(inset: float) -> QPainterPath:
-        path = QPainterPath()
-        path.addRoundedRect(box.adjusted(inset, inset, -inset, -inset), radius - inset, radius - inset)
-        return path
-
-    return outline
-
-
 def whole(r: QRectF) -> QRectF:
     return QRectF(r.toAlignedRect())
-
-
-def face(text: str, size: float, weight) -> QFont:
-    return label("Khmer UI" if any("\u1780" <= ch <= "\u17ff" for ch in text) else "Poppins", size, weight)
-
-
-def fit(text: str, font: QFont, width: int, lines: int, tail: bool) -> tuple[str, QRect]:
-    metrics = QFontMetrics(font)
-    measure = lambda t: metrics.boundingRect(QRect(0, 0, width, 5000), Qt.TextWordWrap, t)
-    room = metrics.lineSpacing() * lines + 2
-    words = text.split(" ")
-    shown = text
-    while measure(shown).height() > room and len(words) > 1:
-        words = words[1:] if tail else words[:-1]
-        shown = "…" + " ".join(words) if tail else " ".join(words) + "…"
-    return shown, measure(shown)
-
-
-def label(family: str, size: float, weight, spacing: float = 0) -> QFont:
-    font = QFont(family)
-    font.setPointSizeF(size)
-    font.setWeight(weight)
-    font.setHintingPreference(QFont.PreferNoHinting)
-    font.setLetterSpacing(QFont.AbsoluteSpacing, spacing)
-    return font
 
 
 def already_running() -> bool:

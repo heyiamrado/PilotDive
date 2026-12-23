@@ -35,16 +35,16 @@ class Simple(unittest.TestCase):
 
 class Route(unittest.TestCase):
     def plan(self, **found):
-        raw = json.dumps({"request": True, "goal": "Post my project", "way": "", "question": "", "words": []} | found)
+        raw = json.dumps({"request": True, "goal": "Post my project", "way": [], "question": "", "words": []} | found)
         return plan.make("x", "", Box(think=lambda *a: raw), lambda q: "yes")
 
     def test_the_best_way_reaches_the_worker(self):
-        text = self.plan(way="Read the group rules first.").text()
-        self.assertIn("Post my project\nBest way", text)
-        self.assertIn("Read the group rules first.", text)
+        text = self.plan(way=["Read the group rules first.", "Post it."]).text()
+        self.assertIn("Post my project\nThe plan", text)
+        self.assertIn("1. Read the group rules first.", text)
 
     def test_simple_work_gets_no_route(self):
-        self.assertNotIn("Best way", self.plan().text())
+        self.assertNotIn("The plan", self.plan().text())
 
 
 class Names(unittest.TestCase):
