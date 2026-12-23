@@ -7,11 +7,13 @@ from pathlib import Path
 
 from . import agent, apps, shell
 from .guard import dangerous
+from .hearing import APPS
 from .tools import UNCLEAR
 
 FILE = Path.home() / ".pilot-routines.json"
 FILLER = set("please can could you would i me my our us the a an to let lets now run do routine hey pilot ok okay just want".split())
 CLOSE = 0.86
+LOOSE = 0.76
 
 
 def finish(job: shell.Job, desktop) -> str:
@@ -28,6 +30,16 @@ def core(text: str) -> str:
     return " ".join(w for w in words if w not in FILLER)
 
 
+def other(said: str, name: str) -> bool:
+    return bool((set(said.split()) - set(name.split())) & APPS)
+
+
+def slip(said: str, name: str) -> bool:
+    heard, real = said.split(), name.split()
+    wrong = [(a, b) for a, b in zip(heard, real) if a != b]
+    return len(heard) == len(real) > 1 and len(wrong) == 1 and all(a[0] == b[0] or a[-1] == b[-1] for a, b in wrong)
+
+
 class Routines:
     def __init__(self, file: Path = FILE):
         self.file = file
@@ -40,7 +52,10 @@ class Routines:
         said = core(text)
         score = lambda name: difflib.SequenceMatcher(None, said, core(name)).ratio()
         best = max(self.items, key=score, default=None)
-        return best if best and score(best) >= CLOSE else None
+        if not best or other(said, core(best)):
+            return None
+        near = UNCLEAR in text and score(best) >= LOOSE and slip(said, core(best))
+        return best if near or score(best) >= CLOSE else None
 
     def save(self, name: str, steps: list[dict]) -> str:
         if not core(name):

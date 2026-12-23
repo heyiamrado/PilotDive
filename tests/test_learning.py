@@ -27,6 +27,11 @@ class Desktop:
         self.notify = self.learned = lambda text: None
         self.question = lambda q: "no"
 
+    front = False
+
+    def terminal(self):
+        return self.front
+
     def name(self, action):
         return ""
 
@@ -41,6 +46,8 @@ class Desktop:
 
 
 class AI:
+    proof = "the picture has no wheels"
+
     def __init__(self, verdicts, steps=1):
         self.verdicts, self.steps = list(verdicts), steps
         self.sent, self.pictures, self.notes = [], [], NOTE
@@ -62,7 +69,7 @@ class AI:
             return json.dumps(self.notes)
         self.pictures.append(image)
         verdict = self.verdicts.pop(0)
-        return json.dumps({"verdict": verdict, "missing": "no wheels" if verdict == "not_done" else ""})
+        return json.dumps({"proof": self.proof if verdict == "not_done" else "", "verdict": verdict, "missing": "no wheels" if verdict == "not_done" else ""})
 
     def reflect(self):
         return lambda question: "Only the first line of a batch is drawn"

@@ -20,6 +20,7 @@ UNSURE = -0.3
 FAR = 0.18
 TAIL = 22
 CALL = 62
+HASTE = 2.5
 GPU = ("large-v3", "cuda", "int8_float16")
 CPU = ("small", "cpu", "int8")
 WORDS = ["Pilot", "Claude", "claude.ai", "Claude Code", "ChatGPT", "Google", "VS Code", "Chrome", "Telegram", "Messenger", "Facebook", "YouTube", "Gmail", "GitHub", "repository", "Issues tab", "pull requests", "Notepad", "terminal"]
@@ -61,7 +62,7 @@ class Listener:
         self.ears = ThreadPoolExecutor(1)
         self.early = None
         self.seen = None
-        self.sure = True
+        self.score = 0.0
         self.live = None
         self.bands = np.zeros(len(EDGES) - 1)
         self.active = False
@@ -73,6 +74,14 @@ class Listener:
             self.finish()
         elif not self.busy:
             self.start()
+
+    @property
+    def sure(self) -> bool:
+        return self.score > UNSURE
+
+    @property
+    def hasty(self) -> bool:
+        return self.active and not self.heard and time.monotonic() - self.began < HASTE
 
     def cancel(self):
         if self.mic.untap(self.record):
@@ -145,12 +154,12 @@ class Listener:
         text = ""
         try:
             if self.heard or self.woken:
-                text, self.sure = self.result()
+                text, self.score = self.result()
         finally:
             self.busy = False
             self.on_text(text)
 
-    def result(self) -> tuple[str, bool]:
+    def result(self) -> tuple[str, float]:
         if self.early and self.early[0] == self.last:
             return self.early[1].result()
         extra = self.count - self.last - TAIL if self.last else 0
@@ -170,7 +179,7 @@ class Listener:
             print(f"no names from the screen: {e!r}")
             return []
 
-    def text(self, audio: np.ndarray, seen) -> tuple[str, bool]:
+    def text(self, audio: np.ndarray, seen) -> tuple[str, float]:
         prompt = [*self.names(seen), *self.words, *self.learned()]
         segments, _ = self.model.result().transcribe(
             audio, language=None if self.language == "auto" else self.language, vad_filter=True, temperature=0.0, beam_size=5,
@@ -180,8 +189,8 @@ class Listener:
         text = " ".join(s.text.strip() for s in segments).strip()
         if echo(text, prompt):
             print(f"ignored an echo of the screen: {text[:80]}")
-            return "", False
-        return text, all(s.avg_logprob > UNSURE for s in segments)
+            return "", -1.0
+        return text, min((s.avg_logprob for s in segments), default=0.0)
 
 
 def echo(text: str, prompt: list[str]) -> bool:

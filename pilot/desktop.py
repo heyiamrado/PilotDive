@@ -6,6 +6,7 @@ from contextlib import contextmanager
 
 import pyautogui
 import pyperclip
+import win32gui
 
 from . import apps, screen, shell, ui
 from .tools import ACTION
@@ -15,7 +16,10 @@ from .pointer import glide, move, press
 pyautogui.PAUSE = 0.03
 
 BROWSER = re.compile(r"(Google Chrome|Edge|Firefox|Brave|Opera)$")
-OPENS = re.compile(r"\b(start-process|start(?!-)|explorer|invoke-item|ii)\b", re.I)
+OPENS = re.compile(r"\b(start-process|start(?!-)|explorer|invoke-item|ii)\b|^\s*wt(\.exe)?\b", re.I)
+APPEAR = 3
+TERMINALS = {"windowsterminal", "cmd", "powershell", "pwsh", "conhost", "openconsole", "ubuntu", "wsl", "mintty"}
+
 GOES = {"enter", "f5", "ctrl+r", "alt+left", "alt+right"}
 FOLDER = re.compile(r"%\w+%\\")
 KINDS = {*ACTION["properties"]["type"]["enum"]}
@@ -277,7 +281,8 @@ class Desktop:
             return "the user declined this command"
         self.notify(f"command: {cmd[:60]}")
         self.guard.hands = False
-        before = ui.snapshot()
+        self.failed = False
+        before, scene = ui.snapshot(), apps.windows()
         note, cmd = ("", cmd) if code else apps.plan(cmd, self.said)
         if note:
             print(note)
@@ -286,10 +291,25 @@ class Desktop:
         self.jobs.append(shell.python(cmd) if code else shell.powershell(shorten(cmd)))
         self.jobs[-1].title = args.get("title") or "Working"
         out = self.follow(len(self.jobs), args)
-        if not opens or args.get("finish") or not out.startswith("exit code 0"):
+        if not opens or not out.startswith("exit code 0"):
             return out
+        if args.get("finish"):
+            self.failed = not self.changed(scene)
+            return f"{out}\nNo window opened or changed yet.\n{self.observe()}" if self.failed else out
         self.calm(6, before, 2)
         return f"{out}\n{self.observe()}"
+
+    def terminal(self) -> bool:
+        front = win32gui.GetForegroundWindow()
+        return bool(front) and apps.program(front).lower() in TERMINALS
+
+    def changed(self, scene: list) -> bool:
+        end = time.monotonic() + APPEAR
+        while apps.windows() == scene:
+            if time.monotonic() > end or self.guard.stopped:
+                return False
+            time.sleep(0.1)
+        return True
 
     def follow(self, number: int, args: dict) -> str:
         if not 0 < number <= len(self.jobs):

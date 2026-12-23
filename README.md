@@ -108,7 +108,7 @@ PilotDive controls your real mouse, keyboard and files, and AI models make mista
 - **What stays on your PC:** your voice. No recordings are saved.
 - **Local files:** settings, history, facts, skills and routines are in `.pilot*` files in your user folder. History and logs can contain what you said, so don't share them.
 - **AUTO mode** skips most questions. Public posts and dangerous commands still ask.
-- **Updates:** once a day PilotDive asks GitHub for the newest version number and tells you if there is a new one. It never installs anything by itself. To turn this off, add `"updates": false` to `.pilot.json` in your user folder.
+- **Updates:** once a day PilotDive asks GitHub for the newest version number and tells you if there is a new one. It installs only when you choose **Update to PilotDive …** in the menu: then it downloads just its own code (about 9 MB), checks it against GitHub's fingerprint, and goes back to your old version if the new one doesn't start. To turn this off, add `"updates": false` to `.pilot.json` in your user folder.
 
 Found a security problem? Please use [a private report](https://github.com/heyiamrado/PilotDive/security/advisories/new), not a public issue.
 

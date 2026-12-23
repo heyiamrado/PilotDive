@@ -15,7 +15,7 @@ from PySide6.QtGui import QDesktopServices, QFontDatabase, QFontMetrics, QColor,
 from PySide6.QtWidgets import QApplication, QWidget
 from pynput import keyboard
 
-from . import account, agent, menu, plan, routines, settings, teach, ui as windows, updates
+from . import account, agent, hearing, menu, plan, routines, settings, teach, ui as windows, updates
 from .captions import Captions
 from .connect import Connect
 from .desktop import Desktop
@@ -68,6 +68,7 @@ class Bus(QObject):
     taught = Signal(str)
     learned = Signal(str)
     unset = Signal()
+    leave = Signal()
 
 
 class Overlay(QWidget):
@@ -156,6 +157,8 @@ class Overlay(QWidget):
         self.panes.start()
         QTimer.singleShot(1500, lambda: menu.build(self).sizeHint())
         self.updates = updates.Updates()
+        self.updating = False
+        self.bus.leave.connect(QApplication.quit)
         self.news = QTimer(self, timeout=self.look, interval=60_000)
         self.news.start()
 
@@ -178,7 +181,8 @@ class Overlay(QWidget):
         print(f"{time.strftime('%H:%M:%S')} ready")
         if self.state == "idle":
             last = self.history.items[-1]["task"] if self.history.items else ""
-            self.bus.status.emit("done" if last else "idle", f"Welcome back. Last: {last}" if last else self.idle())
+            news = updates.outcome() or (f"Welcome back. Last: {last}" if last else "")
+            self.bus.status.emit("done" if news else "idle", news or self.idle())
 
     def settings_menu(self):
         if self.running or self.listener.active or self.listener.busy or self.state == "setup":
@@ -194,8 +198,32 @@ class Overlay(QWidget):
             settings.save(told=version)
             self.set_status("done", f"PilotDive {version} is out. Right-click me to get it")
 
-    def update_page(self):
-        QDesktopServices.openUrl(QUrl(updates.PAGE))
+    def upgrade(self):
+        if not self.updating:
+            self.updating, self.fetched = True, 0
+            threading.Thread(target=self.renew, daemon=True).start()
+
+    def renew(self):
+        try:
+            self.bus.status.emit("working", "Downloading the update…")
+            version = updates.fetch(self.downloaded)
+            while self.running or self.listener.active or self.listener.busy:
+                time.sleep(0.5)
+            self.bus.status.emit("working", f"Restarting with {version}…")
+            updates.swap()
+            self.bus.leave.emit()
+        except updates.FullSetup:
+            QDesktopServices.openUrl(QUrl(updates.PAGE))
+            self.bus.status.emit("done", "This one needs the full setup. I opened its page")
+        except Exception as e:
+            print(f"update failed: {e!r}")
+            self.bus.status.emit("done", "The update didn't work. Nothing changed")
+        self.updating = False
+
+    def downloaded(self, percent: int):
+        if not self.running and percent // 20 > self.fetched // 20:
+            self.bus.status.emit("working", f"Downloading the update… {percent}%")
+        self.fetched = percent
 
     def show_off(self):
         self.stage.turn(self, self.glow)
@@ -318,18 +346,18 @@ class Overlay(QWidget):
             self.woken = False
             command = strip_name(text)
             text = MISNAMED.sub("", text) if command is None else command
-        print(f"{time.strftime('%H:%M:%S')} speech to text took {time.monotonic() - self.listener.stopped:.1f}s")
+        print(f"{time.strftime('%H:%M:%S')} speech to text took {time.monotonic() - self.listener.stopped:.1f}s, score {self.listener.score:.2f}")
         if not text:
             self.bus.status.emit("working" if self.running else "idle", "Didn't catch that" if not self.running else self.text)
             return
-        if (self.running or self.called) and not self.listener.sure and NOISE.fullmatch(text.strip()):
+        if not self.listener.sure and NOISE.fullmatch(text.strip()):
             print(f"ignored noise: {text}")
             self.mistaken()
             if not self.running:
                 self.bus.status.emit("idle", self.idle())
             return
         self.said = text
-        self.inbox.put(text if self.listener.sure else f"{text} {UNCLEAR}")
+        self.inbox.put(hearing.marked(text, self.listener.score, self.memory.words()))
         if self.running:
             self.bus.status.emit("working", f"Got it: {text}")
 
@@ -444,6 +472,13 @@ class Overlay(QWidget):
             return
         self.muted = False
         self.clicked = time.perf_counter()
+        silent = self.listener.active and not self.listener.heard
+        if silent and (self.listener.hasty or self.confirming or self.question):
+            return
+        if silent:
+            self.listener.cancel()
+            self.set_status(*(("working", "Working…") if self.running else ("idle", self.idle())))
+            return
         if not self.listener.busy and not self.confirming:
             self.set_status(*(("working", "Got it…") if self.listener.active else ("listening", "Listening…")))
         self.listener.toggle()

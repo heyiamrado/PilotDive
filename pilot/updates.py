@@ -1,6 +1,12 @@
+import hashlib
+import os
 import re
+import shutil
+import subprocess
+import sys
 import time
 import tomllib
+import zipfile
 from importlib import metadata
 from pathlib import Path
 
@@ -10,7 +16,13 @@ from . import settings
 
 API = "https://api.github.com/repos/heyiamrado/PilotDive/releases/latest"
 PAGE = "https://github.com/heyiamrado/PilotDive/releases/latest"
-PROJECT = Path(__file__).parent.parent / "pyproject.toml"
+FILES = "https://github.com/heyiamrado/PilotDive/releases/download/"
+PACK = "PilotDive-Update.zip"
+ROOT = Path(__file__).parent.parent
+PROJECT = ROOT / "pyproject.toml"
+WORK = "update"
+INSIDE = re.compile(r"(pilot/([\w-]+/)*[\w.-]+|pyproject\.toml|uv\.lock|README\.md|LICENSE|installer/setup\.ps1|assets/logo\.ico)", re.ASCII)
+LARGEST = 100_000_000
 HOUR = 3600
 DAY = 24 * HOUR
 
@@ -30,6 +42,85 @@ def parts(version) -> tuple[int, ...]:
 def newer() -> str:
     newest = settings.load().get("newest")
     return newest if parts(newest) > parts(current()) else ""
+
+
+class FullSetup(Exception):
+    pass
+
+
+def libraries(folder: Path) -> tuple:
+    project = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    return project["requires-python"], sorted(project["dependencies"]), project.get("optional-dependencies", {})
+
+
+def locked(folder: Path) -> list[dict]:
+    lock = tomllib.loads((folder / "uv.lock").read_text(encoding="utf-8"))
+    return [p for p in lock["package"] if p["name"] != "pilotdive"]
+
+
+def same_libraries(new: Path, old: Path) -> bool:
+    return libraries(new) == libraries(old) and (not (old / "uv.lock").exists() or locked(new) == locked(old))
+
+
+def download(asset: dict, file: Path, show):
+    size, digest = asset["size"], asset["digest"]
+    if not asset["browser_download_url"].startswith(FILES) or not 0 < size <= LARGEST:
+        raise ValueError("the update file is not where it should be")
+    found, got = hashlib.sha256(), 0
+    with httpx2.stream("GET", asset["browser_download_url"], follow_redirects=True, timeout=30) as reply, file.open("wb") as out:
+        reply.raise_for_status()
+        for block in reply.iter_bytes(65536):
+            got += len(block)
+            if got > size:
+                break
+            found.update(block)
+            out.write(block)
+            show(got * 100 // size)
+    if got != size or digest != f"sha256:{found.hexdigest()}":
+        raise ValueError("the update file is damaged")
+
+
+def unpack(file: Path, folder: Path):
+    with zipfile.ZipFile(file) as pack:
+        items = pack.infolist()
+        if any(not INSIDE.fullmatch(i.filename) for i in items) or sum(i.file_size for i in items) > LARGEST:
+            raise ValueError("the update holds files that don't belong to it")
+        pack.extractall(folder)
+
+
+def fetch(show=lambda percent: None, root: Path = ROOT) -> str:
+    if not (root / "pyproject.toml").exists() or (root / ".git").exists():
+        raise FullSetup
+    release = httpx2.get(API, timeout=10).raise_for_status().json()
+    asset = next((a for a in release["assets"] if a["name"] == PACK), None)
+    if not asset:
+        raise FullSetup
+    work = root / WORK
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir()
+    download(asset, work / PACK, show)
+    unpack(work / PACK, work / "new")
+    version = tomllib.loads((work / "new" / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    if parts(version) != parts(release["tag_name"]) or parts(version) <= parts(current()):
+        raise ValueError("the update has the wrong version")
+    if not same_libraries(work / "new", root):
+        raise FullSetup
+    return version
+
+
+def swap(root: Path = ROOT):
+    helper = root / WORK / "swap.py"
+    shutil.copy(Path(__file__).with_name("swap.py"), helper)
+    subprocess.Popen([sys.executable, str(helper), str(os.getpid()), *sys.argv[1:]], cwd=root, creationflags=subprocess.DETACHED_PROCESS)
+
+
+def outcome(root: Path = ROOT) -> str:
+    try:
+        text = (root / WORK / "result").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    shutil.rmtree(root / WORK, ignore_errors=True)
+    return text
 
 
 class Updates:

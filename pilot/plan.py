@@ -11,8 +11,10 @@ GUIDE = """You prepare work for an assistant that controls the user's Windows PC
 - `[unclear audio]` marks words that were probably misheard, also in answers. Say them aloud and compare the sound with the Chrome profiles, open windows, known apps and sites, and earlier requests. An answer often repeats the request in other words: put both together, each one fills the gaps of the other.
 - A new product, app or person you don't know is not a mistake. Keep the name, keep the meaning it had in earlier requests, and say it has to be looked up.
 - A correction ("I mean", "actually", "no", "not that") changes the earlier request: combine both into the full goal and keep every part that was not changed.
-- `goal` is the request said again, clearly and completely, as the user would say it if every word was heard right: same order, conditions ("if there is an error, then…"), names, numbers, account or browser profile, and what not to do. Don't add steps, checks, tools or ways to do it. The assistant knows how.
+- `goal` is the request said again, clearly and completely, as the user would say it if every word was heard right: same order, conditions ("if there is an error, then…"), names, numbers, account or browser profile, and what not to do. Don't add steps, checks, tools or ways to do it. Those belong in `way`.
 - If earlier work for the same goal is already done, continue from there.
+
+`way`: the best way to reach the goal, for work with several steps, a choice of routes, or something that can go wrong. First compare the possible routes in your head and take the one most likely to work, then the fastest. Write 2 to 5 short steps, at most 60 words in all: where to start, what must be checked before anything that can't be taken back (the rules of a site or group, the right account, enough space, an existing file), and how to see that it worked. If the usual route often fails, name the second one. Never add work the user didn't ask for or a step to get their approval, since Pilot asks by itself where that is needed, and don't state guesses about the screen as facts. Leave it empty for one simple action, a plain question or a correction of small details.
 
 `question`: fill it only when a wrong guess would matter and the context doesn't answer it: who gets a message, what it should say, what to buy, delete or post, or words that make no sense even with the context. The mark is often wrong: if the words already make a complete, sensible request ("Open Calculator."), take them as they are and don't ask about missing words. Unclear words with no convincing match are a question, never a guess. Ask one short yes-or-no question about your single best guess, so that "yes" is a full answer: "Do you want your closed Chrome tab back?", never "a tab or something else?". Only when you need a name or a text, ask for just that. After an unclear answer, ask in simpler words. A plain yes to a question with two choices means the first one. Otherwise leave it empty and take the most likely meaning.
 `words`: names the user has just made clear, so they are heard right next time. Fill it only when the user corrected a misheard name ("I mean Kampot"), said yes to your guess of it, spelled it, or asked to learn it. `word` is the right spelling, `heard` the wrong words in the user's own request that were written for it, or empty. `heard` is never a real other name or place: "Kampong Thom" is not a mishearing of "Kampot". Names of people, places, apps, songs and projects only. Never put a guess of your own there. Usually empty.
@@ -23,6 +25,7 @@ SCHEMA = {
     "properties": {
         "request": {"type": "boolean"},
         "goal": {"type": "string"},
+        "way": {"type": "string"},
         "question": {"type": "string"},
         "words": {
             "type": "array",
@@ -34,7 +37,7 @@ SCHEMA = {
             },
         },
     },
-    "required": ["request", "goal", "question", "words"],
+    "required": ["request", "goal", "way", "question", "words"],
     "additionalProperties": False,
 }
 SHORT = 9
@@ -46,6 +49,7 @@ TEACH = re.compile(r"\b(i mean|i meant|i said|learn|spell(ed|ing)?|it'?s called|
 class Plan:
     request: bool = True
     goal: str = ""
+    way: str = ""
     question: str = ""
     words: list[dict] = field(default_factory=list)
 
@@ -57,8 +61,9 @@ class Plan:
     def text(self) -> str:
         if not self.goal:
             return ""
+        way = f"\nBest way, change it if the screen shows something better: {self.way}" if self.way else ""
         still = f"\nStill not clear after asking: {self.question} Do only the parts that are clear. Don't guess the rest: call `done` and say in one sentence what you did not understand." if self.question else ""
-        return f"\n\nWhat the user means (misheard words corrected, follow this): {self.goal}{still}"
+        return f"\n\nWhat the user means (misheard words corrected, follow this): {self.goal}{way}{still}"
 
 
 def needed(task: str) -> bool:

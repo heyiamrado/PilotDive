@@ -6,7 +6,7 @@ import time
 from . import account, apps, plan, screen, shell, skills
 from .desktop import Desktop
 from .history import History
-from .review import LONG, Work, outline
+from .review import LONG, Work, outline, typed
 from .tools import UNCLEAR, Result
 
 
@@ -81,13 +81,16 @@ def hard(step: int, calls, results) -> bool:
 
 EASY = 2
 CHECKS = 2
+BLIND = "You used a terminal, and its text is not in the element list. Call `look` to see that it runs and what it shows. If it asks something, handle that first."
 UNSURE = re.compile(r"still (building|loading|starting|running|installing|downloading|compiling)|(not|n't|haven.t|couldn.t) (yet )?(confirm|verif|check|see)|(please )?check (the|its|your) (terminal|output|screen|status|page)|should (be|now|have)|probably|may (still|not|be)|might", re.I)
 
 
-def unproven(done: dict, jobs: list) -> str:
+def unproven(done: dict, jobs: list, blind: bool = False) -> str:
     busy = [] if done.get("keep_running") else [j.title for j in jobs if j.running]
     if busy:
         return f"These jobs are still running: {', '.join(busy)}. Wait for them with `command` and `job`, then check the result. If one is a server that works, call `done` with `keep_running`."
+    if blind:
+        return BLIND
     if UNSURE.search(done.get("summary", "")):
         return "Your summary is not certain. Look at the real result now: wait until it is ready, read the output, log, page or port. If there is an error, say what it is."
     return ""
@@ -212,6 +215,8 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
             plans.append(outline(c, desktop))
             results.append(handle(c, desktop, meaning))
         work.note(turn.calls, plans, results, turn.text)
+        if any(map(typed, turn.calls)) and not any(r.image for r in results) and desktop.terminal():
+            work.blind = True
         acted = time.perf_counter() - t
         log(f"step {step}: model {think:.1f}s, desktop {acted:.1f}s, total {time.perf_counter() - started:.1f}s")
         saved = next((r.text for c, r in zip(turn.calls, results) if c.name == "routine" and r.text.startswith("Saved")), None)
@@ -222,7 +227,7 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
         quick = next((c.args["finish"] for c in turn.calls if c.name in ("act", "command") and c.args.get("finish")), None)
         ok = all(r.text.startswith("exit code 0") for c, r in zip(turn.calls, results) if c.name == "command")
         waiting = [s for c in turn.calls for s in c.args.get("left") or []]
-        if quick and step == 1 and not work.drew and not any(map(editing, turn.calls)) and not waiting and ok and not desktop.failed and not any(r.error for r in results):
+        if quick and step == 1 and not work.drew and not work.blind and not any(map(editing, turn.calls)) and not waiting and ok and not desktop.failed and not any(r.error for r in results):
             provider.reply(results, "Finished.")
             return quick if len(quick) > 5 else "Done."
         if finish and waiting and not pushed and not desktop.guard.stopped:
@@ -230,7 +235,7 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
             provider.boost()
             provider.reply(results, f"Not finished yet. Still to do: {'; '.join(waiting)}. Do it now, another way if needed. Call `done` only if it is truly impossible.")
             continue
-        doubt = unproven(finish.args, desktop.jobs[first:]) if finish and doubts < 2 and not desktop.guard.stopped else ""
+        doubt = unproven(finish.args, desktop.jobs[first:], work.blind) if finish and doubts < 2 and not desktop.guard.stopped else ""
         if doubt:
             doubts += 1
             log(f"step {step}: checking the result before finishing")
@@ -241,12 +246,17 @@ def steps(task: str, recap: str, provider, desktop: Desktop, max_steps: int, inb
             work.verdict = "not_done"
         elif finish and work.matters and not desktop.guard.stopped:
             desktop.notify("Checking the result…")
+            again = checks and work.looked and not work.drew
             if not work.check(summary, provider, desktop):
                 log(f"step {step}: the check found a problem: {work.missing}")
+                if again:
+                    work.verdict = "unknown"
+                    provider.reply(results)
+                    return summary
                 if checks < CHECKS:
                     checks += 1
                     provider.boost()
-                    provider.reply(results, f"Not finished yet. A check of the real result says: {work.missing}. Look at it yourself, fix it if that is true, then call `done`.")
+                    provider.reply(results, f"Not finished yet. A check of the real result says: {work.missing}. Call `look` to see it yourself, fix it if that is true, then call `done`.")
                     continue
                 summary = f"Not fully done: {work.missing}"
         if finish or desktop.guard.stopped:

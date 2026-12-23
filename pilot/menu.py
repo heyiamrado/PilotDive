@@ -192,7 +192,7 @@ def build(bar) -> Pane:
     menu = Pane()
     version = updates.newer()
     if version:
-        menu.mark(menu.addAction(f"Get PilotDive {version}…", bar.update_page), "\ue896")
+        menu.mark(menu.addAction("Updating…" if bar.updating else f"Update to PilotDive {version}", bar.upgrade), "\ue896")
         menu.addSeparator()
     menu.mark(menu.addAction("Turn mic on" if bar.muted else "Turn mic off", bar.mute), "\ue720" if bar.muted else "\uf781")
     menu.mark(menu.addAction("Show the full bar" if bar.mini else "Show only the mic", bar.switch), "\ue740" if bar.mini else "\ue73f")
