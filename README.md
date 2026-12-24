@@ -37,7 +37,7 @@
 2. Wait for the downloads, then start PilotDive.
 3. Choose your AI and paste your key, then say "Pilot".
 
-You need Windows 10 or 11 (64-bit), a microphone and about 6 GB of free space. You don't need Python or administrator rights. An NVIDIA graphics card makes speech recognition faster and more accurate, but it is optional.
+You need Windows 10 or 11 (64-bit), a microphone and about 8 GB of free space. You don't need Python or administrator rights. An NVIDIA graphics card makes speech recognition faster and more accurate, but it is optional.
 
 The setup is not signed yet, so Windows may show "Windows protected your PC". Compare the file with the SHA-256 on the [release page](https://github.com/heyiamrado/PilotDive/releases/latest) before you choose **More info**, then **Run anyway**. To remove PilotDive, use Windows Settings > Apps.
 

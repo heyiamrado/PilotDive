@@ -88,7 +88,7 @@ class Overlay(QWidget):
         self.drawn = QRectF()
         self.painted = time.perf_counter()
         self.pressed = None
-        self.landed = -10.0
+        self.landed = self.stirred = -10.0
         self.ticks = 0
         self.shift = 0.0
         self.flow = Flow(W, H)
@@ -686,11 +686,16 @@ class Overlay(QWidget):
         else:
             self.update(QRectF(SIDE + self.shift - 24, UP - 24, W - self.shift + 60, H + 48).toAlignedRect())
 
+    @property
+    def lively(self) -> bool:
+        recent = time.perf_counter() - max(self.stirred, self.landed) < 1
+        return recent or self.hover or self.drag is not None or abs(self.guard.auto - self.knob) > 0.01
+
     def pace(self):
         moving = self.state == "listening" or self.away > 0
         rate = self.screen().refreshRate()
         frame = math.ceil(1000 / max(60, rate)) if moving else 16
-        still = 400 if self.state == "listening" else 50
+        still = 400 if self.state == "listening" else 50 if self.state != "idle" or self.lively else 200
         if self.panes.interval() != still:
             self.panes.setInterval(still)
         if self.frames.interval() != frame:
@@ -710,7 +715,7 @@ class Overlay(QWidget):
                 self.refresh_glass()
             self.update(card.united(self.drawn).translated(self.origin()).adjusted(-10, -10, 10, 10).toAlignedRect())
             self.drawn = card
-        elif not resting or self.ticks % 4 == 0:
+        elif not resting or self.ticks % (4 if self.lively else 32) == 0:
             self.update()
 
     def orb_area(self) -> QRectF:
@@ -835,7 +840,8 @@ class Overlay(QWidget):
             size, rgb = self.stage.behind(self.grabber, box)
         except mss.ScreenShotError:
             return
-        glass.show(size, rgb, radius, ratio)
+        if glass.show(size, rgb, radius, ratio):
+            self.stirred = time.perf_counter()
 
     def halo_colors(self) -> list[QColor]:
         t = time.perf_counter() * 0.9

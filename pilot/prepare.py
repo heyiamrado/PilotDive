@@ -1,6 +1,6 @@
 from vosk import Model, SetLogLevel
 
-from . import teach, voice
+from . import shrink, teach, voice
 
 
 def run():
@@ -11,4 +11,5 @@ def run():
     teach.fetch()
     print("3 of 3: speech recognition, the biggest part", flush=True)
     voice.load()
+    shrink.wait()
     print("Everything is ready.", flush=True)

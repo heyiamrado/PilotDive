@@ -61,11 +61,11 @@ class Glass:
     def cover(self) -> QColor:
         return self.shade(round(255 * self.veil))
 
-    def show(self, size: tuple[int, int], rgb: bytes, radius: float, ratio: float):
+    def show(self, size: tuple[int, int], rgb: bytes, radius: float, ratio: float) -> bool:
         shape = (size, radius, ratio)
         self.veil += 0.4 * (self.goal - self.veil)
         if shape == self.shape and rgb == self.last:
-            return
+            return abs(self.goal - self.veil) > 0.004
         fresh = shape != self.shape
         if fresh:
             self.maps = lens(*size, radius * ratio, ratio)
@@ -77,6 +77,7 @@ class Glass:
         q = QImage(out.tobytes(), size[0], size[1], size[0] * 3, QImage.Format_RGB888)
         self.pixmap = QPixmap.fromImage(q)
         self.pixmap.setDevicePixelRatio(ratio)
+        return True
 
     def adapt(self, pixels: np.ndarray, fresh: bool):
         levels = light(pixels)

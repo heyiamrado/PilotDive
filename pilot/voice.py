@@ -1,6 +1,7 @@
 import collections
 import importlib.util
 import os
+import shutil
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -8,8 +9,10 @@ from pathlib import Path
 
 import numpy as np
 from faster_whisper import WhisperModel
+from faster_whisper.utils import download_model
 from faster_whisper.vad import get_vad_model
 
+from . import shrink
 from .mic import RATE, Microphone
 
 LEAD = 12
@@ -26,11 +29,32 @@ CPU = ("small", "cpu", "int8")
 WORDS = ["Pilot", "Claude", "claude.ai", "Claude Code", "ChatGPT", "Google", "VS Code", "Chrome", "Telegram", "Messenger", "Facebook", "YouTube", "Gmail", "GitHub", "repository", "Issues tab", "pull requests", "Notepad", "terminal"]
 
 
-def open_model(size: str, device: str, kind: str) -> WhisperModel:
+def fetch(size: str) -> Path:
+    if os.path.isdir(size):
+        return Path(size)
     try:
-        model = WhisperModel(size, device=device, compute_type=kind, local_files_only=True)
+        return Path(download_model(size, local_files_only=True))
     except FileNotFoundError:
-        model = WhisperModel(size, device=device, compute_type=kind)
+        return Path(download_model(size))
+
+
+def quickest(source: Path, device: str, kind: str) -> WhisperModel:
+    small = shrink.ready(source)
+    if small:
+        try:
+            return WhisperModel(str(small), device=device, compute_type=kind)
+        except (RuntimeError, ValueError, OSError) as e:
+            print(f"the small speech file doesn't work, using the full one: {e}")
+    model = WhisperModel(str(source), device=device, compute_type=kind)
+    if small:
+        shutil.rmtree(small, ignore_errors=True)
+    if source.parent.name == "snapshots":
+        shrink.later(source)
+    return model
+
+
+def open_model(size: str, device: str, kind: str) -> WhisperModel:
+    model = quickest(fetch(size), device, kind)
     list(model.transcribe(np.zeros(RATE, np.float32), language="en")[0])
     return model
 

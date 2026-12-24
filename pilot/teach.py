@@ -1,6 +1,12 @@
+import sys
 from pathlib import Path
+from types import ModuleType
 
 import numpy as np
+
+UNUSED = ModuleType("openwakeword.custom_verifier_model")
+UNUSED.train_custom_verifier = None
+sys.modules.setdefault(UNUSED.__name__, UNUSED)
 from openwakeword.utils import AudioFeatures, download_models
 
 from .mic import RATE

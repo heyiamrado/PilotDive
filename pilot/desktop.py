@@ -53,6 +53,12 @@ def moved_on(before: ui.Window, now: ui.Window) -> bool:
     return len(changed) > (3 if BROWSER.search(now.title) else 0)
 
 
+def alike(a: ui.Window | None, b: ui.Window) -> bool:
+    if a is None or re.sub(r"\W", "", a.title) != re.sub(r"\W", "", b.title) or len(a.items) != len(b.items):
+        return False
+    return sum(x != y for x, y in zip(a.items, b.items)) <= max(2, len(b.items) // 20)
+
+
 class Desktop:
     def __init__(self, guard: Guard, settle: float = 0.35):
         self.guard = guard
@@ -69,8 +75,8 @@ class Desktop:
         self.talking = lambda: False
         self.question = lambda q: "the user can't answer right now; decide safely yourself or stop"
 
-    def observe(self) -> str:
-        self.window = ui.snapshot()
+    def observe(self, seen: ui.Window | None = None) -> str:
+        self.window = seen if seen and seen.items else ui.snapshot()
         return f"{self.window.text()}\n{apps.summary()}"
 
     def look(self) -> screen.Shot:
@@ -164,7 +170,7 @@ class Desktop:
         began = still = time.monotonic()
         last = None
         while time.monotonic() - began < limit and not self.guard.stopped and not self.spoke():
-            time.sleep(0.5)
+            time.sleep(0.2 if a.get("until") else 0.5)
             if a.get("still"):
                 now = screen.glance()
                 if last is not None and screen.differs(last, now):
@@ -198,19 +204,20 @@ class Desktop:
         enters = any(a.get("text", "").endswith("\n") or a.get("keys", "").lower() in ("enter", "ctrl+enter") for a in actions)
         return enters and any(BOX.search(self.name(a)) for a in actions)
 
-    def calm(self, limit: float, before: ui.Window | None = None, patience: float = 1):
+    def calm(self, limit: float, before: ui.Window | None = None, patience: float = 1) -> ui.Window | None:
         began = time.monotonic()
         last, same = None, 0
         while (spent := time.monotonic() - began) < limit:
             time.sleep(0.1)
             now = ui.snapshot()
-            same = same + 1 if now == last else 0
+            same = same + 1 if alike(last, now) else 0
             last = now
             moved = before is None or moved_on(before, now)
             if moved and same >= (4 if before and BROWSER.search(now.title) else 2):
-                return
+                break
             if not moved and spent > patience:
-                return
+                break
+        return last
 
     def patience(self, actions: list[dict]) -> float:
         a = actions[-1]
@@ -262,8 +269,8 @@ class Desktop:
                 return self.report(done, f"action {i} failed: {e}")
             done.append(self.describe(a))
         if patience:
-            self.calm(5, before, patience)
-        return self.report(done, settle=0 if patience else self.settle)
+            return self.report(done, settle=0, seen=self.calm(5, before, patience))
+        return self.report(done, settle=self.settle)
 
     def trusted(self, a: dict) -> bool:
         name = self.name(a)
@@ -284,12 +291,12 @@ class Desktop:
         self.notify(f"command: {cmd[:60]}")
         self.guard.hands = False
         self.failed = False
-        before, scene = ui.snapshot(), apps.windows()
         note, cmd = ("", cmd) if code else apps.plan(cmd, self.said)
         if note:
             print(note)
             return f"exit code 0\n{note}" if args.get("finish") else f"exit code 0\n{note}\n{self.observe()}"
         opens = not code and OPENS.search(cmd)
+        before, scene = (ui.snapshot(), apps.windows()) if opens else (None, [])
         self.jobs.append(shell.python(cmd) if code else shell.powershell(shorten(cmd)))
         self.jobs[-1].title = args.get("title") or "Working"
         out = self.follow(len(self.jobs), args)
@@ -298,8 +305,7 @@ class Desktop:
         if args.get("finish"):
             self.failed = not self.changed(scene)
             return f"{out}\nNo window opened or changed yet.\n{self.observe()}" if self.failed else out
-        self.calm(6, before, 2)
-        return f"{out}\n{self.observe()}"
+        return f"{out}\n{self.observe(self.calm(6, before, 2))}"
 
     def terminal(self) -> bool:
         front = win32gui.GetForegroundWindow()
@@ -324,8 +330,8 @@ class Desktop:
             return f"job {number} was stopped"
         return job.result() if done else f"job {number} {job.result()}"
 
-    def report(self, done: list[str], note: str = "", settle: float = 0.35) -> str:
+    def report(self, done: list[str], note: str = "", settle: float = 0.35, seen: ui.Window | None = None) -> str:
         self.failed = bool(note)
         time.sleep(settle)
         head = f"done: {', '.join(done) or 'nothing'}"
-        return "\n".join(filter(None, [head, note, self.observe()]))
+        return "\n".join(filter(None, [head, note, self.observe(seen)]))

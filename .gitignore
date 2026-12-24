@@ -29,3 +29,4 @@ installer/uv.exe
 .vscode/
 .DS_Store
 Thumbs.db
+speech/
